@@ -129,10 +129,10 @@ tr:last-child td{border-bottom:0}
   var MENU=[
     {k:'home',t:'Genel bakış',r:['Admin','Veli','Uzman','Doktor'],live:1},
     {k:'ind', t:'Bireyler',   r:['Admin','Veli','Uzman','Doktor'],live:1},
-    {k:'apt', t:'Randevular', r:['Admin','Veli','Uzman','Doktor']},
+    {k:'apt', t:'Randevular', r:['Admin','Veli','Uzman','Doktor'],live:1},
     {k:'bep', t:'BEP ve eğitim',r:['Admin','Veli','Uzman']},
     {k:'inc', t:'Kriz günlüğü',r:['Admin','Veli','Uzman','Doktor']},
-    {k:'med', t:'İlaçlar',    r:['Admin','Veli','Doktor']},
+    {k:'med', t:'İlaç ve yan etki', r:['Admin','Veli','Doktor'],live:1},
     {k:'eqp', t:'Cihaz zimmet',r:['Admin','Uzman']},
     {k:'usr', t:'Kullanıcılar',r:['Admin']}
   ];
@@ -153,6 +153,8 @@ tr:last-child td{border-bottom:0}
   function mark(k){[].forEach.call($('nav').children,function(b){b.classList.toggle('on',b.dataset.k===k)});}
   function pick(m){
     var n=$('note');
+    if(m.k==='apt'){ window.location.href='ogks-randevu.html'; return; }
+    if(m.k==='med'){ window.location.href='ogks-ilac.html'; return; }
     if(!m.live){n.textContent='“'+m.t+'” ekranı henüz hazır değil, sıradaki adımda yapılacak.';n.hidden=false;return;}
     n.hidden=true; mark(m.k);
     (m.k==='home'?$('v-home'):$('v-ind')).scrollIntoView({behavior:'smooth',block:'start'});
