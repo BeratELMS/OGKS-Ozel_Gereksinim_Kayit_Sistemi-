@@ -107,6 +107,7 @@ textarea{min-height:96px;resize:vertical}
     <nav aria-label="Ana menü">
       <a href="ogks-panel.html">Genel bakış</a>
       <a href="ogks-randevu.html">Randevular</a>
+      <a href="ogks-bep.html" id="toBep" hidden>BEP ve eğitim</a>
       <a href="ogks-kriz.html">Kriz günlüğü</a>
       <a href="#" class="on" aria-current="page">İlaç ve yan etki</a>
     </nav>
@@ -248,6 +249,7 @@ textarea{min-height:96px;resize:vertical}
   if(!isAdmin&&!isDoctor&&!isParent){ $('noaccess').hidden=false; return; }
 
   $('app').hidden=false;
+  if(user.roles.some(function(x){return ['Admin','Veli','Uzman'].indexOf(x)>-1})) $('toBep').hidden=false;
   $('role').textContent=user.roles.map(function(r){return ROLE_TR[r]||r}).join(' · ');
   $('sub').textContent=isDoctor?'Gelen yan etki bildirimlerini yanıtlayın.':'Gözlemlediğiniz yan etkileri doktora bildirin.';
 

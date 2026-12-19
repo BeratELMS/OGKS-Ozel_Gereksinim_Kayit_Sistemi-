@@ -110,6 +110,7 @@ textarea{min-height:96px;resize:vertical}
     <nav aria-label="Ana menü">
       <a href="ogks-panel.html">Genel bakış</a>
       <a href="ogks-randevu.html">Randevular</a>
+      <a href="ogks-bep.html" id="toBep" hidden>BEP ve eğitim</a>
       <a href="#" class="on" aria-current="page">Kriz günlüğü</a>
       <a href="ogks-ilac.html" id="toMed" hidden>İlaç ve yan etki</a>
     </nav>
@@ -262,6 +263,7 @@ textarea{min-height:96px;resize:vertical}
   var canLog=has('Admin')||has('Veli')||has('Uzman');
 
   $('app').hidden=false;
+  if(user.roles.some(function(x){return ['Admin','Veli','Uzman'].indexOf(x)>-1})) $('toBep').hidden=false;
   if(has('Admin')||has('Veli')||has('Doktor')) $('toMed').hidden=false;
   $('role').textContent=user.roles.map(function(r){return ROLE_TR[r]||r}).join(' · ');
   $('sub').textContent=canLog?'Kriz anlarını, şiddetini ve tetikleyicilerini kaydedin.':'Takip ettiğiniz bireylerin kriz geçmişi.';

@@ -95,6 +95,7 @@ td small{display:block;color:var(--muted);font-size:13px}
     <nav aria-label="Ana menü">
       <a href="ogks-panel.html" id="toPanel">Genel bakış</a>
       <a href="#" class="on" aria-current="page">Randevular</a>
+      <a href="ogks-bep.html" id="toBep" hidden>BEP ve eğitim</a>
       <a href="ogks-kriz.html">Kriz günlüğü</a>
       <a href="ogks-ilac.html" id="toMed" hidden>İlaç ve yan etki</a>
     </nav>
@@ -235,6 +236,7 @@ td small{display:block;color:var(--muted);font-size:13px}
   }
   var user=ogksUser();
   $('app').hidden=false;
+  if(user.roles.some(function(x){return ['Admin','Veli','Uzman'].indexOf(x)>-1})) $('toBep').hidden=false;
   if(user.roles.some(function(x){return ['Admin','Veli','Doktor'].indexOf(x)>-1})) $('toMed').hidden=false;
   $('role').textContent=user.roles.map(function(r){return ROLE_TR[r]||r}).join(' · ');
 
