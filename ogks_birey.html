@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>OGKS Birey Detayı</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="ogks-stil.css">
+<style>
+.back{display:inline-block;margin-bottom:10px;color:var(--accent);font-weight:600;text-decoration:none}
+.back:hover{text-decoration:underline}
+.idline{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}
+.box-h a{color:var(--accent);font-weight:600;font-size:14px;text-decoration:none;white-space:nowrap}
+.box-h a:hover{text-decoration:underline}
+.list{list-style:none;margin:0;padding:0}
+.list li{padding:10px 0;border-bottom:1px solid var(--line)}
+.list li:last-child{border-bottom:0}
+.list b{display:block;font-weight:600;line-height:1.35}
+.list span.d{color:var(--muted);font-size:14px}
+.row{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.bar{display:flex;align-items:center;gap:10px;margin-top:6px;font-size:13px;color:var(--muted)}
+.bar span.t{flex:1;height:6px;border-radius:3px;background:var(--track);overflow:hidden}
+.bar span.t i{display:block;height:100%;border-radius:3px;background:var(--accent)}
+.mini{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.mini div{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.mini b{display:block;font-family:'Bricolage Grotesque',system-ui,sans-serif;font-size:22px;line-height:1.2}
+.mini span{color:var(--muted);font-size:12px}
+.wide{grid-column:1/-1}
+@media (max-width:1000px){ .cards{grid-template-columns:minmax(0,1fr)} }
+</style>
+</head>
+<body>
+
+<div class="app" id="app" hidden>
+  <aside class="side">
+    <div class="mark"><i aria-hidden="true"></i>OGKS</div>
+    <nav aria-label="Ana menü" id="sideNav"></nav>
+  </aside>
+  <main class="main">
+    <a class="back" href="ogks-panel.html">← Genel bakış</a>
+    <header class="top">
+      <div>
+        <h1 id="name"></h1>
+        <p id="sub"></p>
+        <ul class="chips idline" id="tags"></ul>
+      </div>
+      <div class="who">
+        <span class="badge" id="role"></span>
+        <button class="btn" id="out" type="button">Çıkış yap</button>
+      </div>
+    </header>
+
+    <div class="cards" id="cards"></div>
+  </main>
+</div>
+
+<div class="note center" id="noaccess" hidden>Bu bireyin kaydını görme yetkiniz yok. <a href="ogks-panel.html">Panele dön</a></div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="ogks-ortak.js"></script>
+<script>
+(function(){
+  var $=function(i){return document.getElementById(i)}, el=OGKS.el;
+  var user=OGKS.user();
+  OGKS.nav(user,'panel');
+  var id=+(new URLSearchParams(window.location.search).get('id')||0);
+  var p=OGKS.myPeople(user).filter(function(x){return x.id===id})[0];
+  if(!p){ $('noaccess').hidden=false; return; }
+  $('app').hidden=false;
+  $('role').textContent=user.roles.map(function(r){return OGKS.ROLE_TR[r]||r}).join(' · ');
+  $('out').addEventListener('click',OGKS.logout);
+  document.title=p.name+' · OGKS';
+  var can=function(k){return OGKS.canOpen(user,k)};
+  var today=OGKS.day(0);
+  function short(d,y){return OGKS.dateText(d,y?{day:'numeric',month:'short',year:'numeric'}:{day:'numeric',month:'short'})}
+
+  $('name').textContent=p.name;
+  $('sub').textContent=OGKS.age(p.birth)+' yaş · '+p.gender+' · Doğum tarihi '+OGKS.dateText(p.birth);
+  var tags=[p.dx+' ('+p.icd+')','Şiddet: '+p.severity];
+  if(p.sma) tags=tags.concat(['SMA Tip '+p.sma.type,'SMN2 kopya: '+p.sma.smn2]);
+  tags.forEach(function(t){$('tags').appendChild(el('li',null,t))});
+
+  function card(title,link,page,cls){
+    var s=el('section','box'+(cls?' '+cls:'')), h=el('div','box-h'); h.appendChild(el('h2',null,title));
+    if(link&&can(page)){var a=el('a',null,'Tümünü gör →');a.href=link;h.appendChild(a);}
+    s.appendChild(h); $('cards').appendChild(s); return s;
+  }
+  function item(ul,title,detail,right){
+    var li=el('li'), r=el('div','row'), w=el('div');
+    w.appendChild(el('b',null,title)); if(detail) w.appendChild(el('span','d',detail));
+    r.appendChild(w); if(right) r.appendChild(right); li.appendChild(r); ul.appendChild(li); return li;
+  }
+  function empty(box,t){box.appendChild(el('div','empty',t))}
+
+  /* SMA özeti (en üstte, tam genişlik) */
+  if(p.dt===2&&can('sma')){
+    var sma=OGKS.load('ogks_sma'), c=card('SMA takip','ogks-sma.html','sma','wide');
+    var resp=sma.resp.filter(function(r){return r.person===p.id}).sort(function(a,b){return a.at<b.at?-1:1});
+    var hf=sma.func.filter(function(f){return f.person===p.id&&f.scale==='HFMSE'}).sort(function(a,b){return a.date<b.date?-1:1});
+    var nx=sma.treat.filter(function(t){return t.person===p.id&&t.status==='Planned'}).sort(function(a,b){return a.date<b.date?-1:1})[0];
+    var m=el('div','mini'), last=resp[resp.length-1];
+    [[last?'%'+last.spo2:'-','Son SpO2'],[hf.length?hf[hf.length-1].score+' / 66':'-','Son HFMSE'],
+     [nx?Math.max(0,Math.round((new Date(nx.date+'T00:00')-new Date(today+'T00:00'))/864e5))+' gün':'-','Sonraki Spinraza']].forEach(function(x){
+      var d=el('div'); d.appendChild(el('b',null,x[0])); d.appendChild(el('span',null,x[1])); m.appendChild(d);
+    });
+    c.appendChild(m);
+    var ch=el('div','chart'); c.appendChild(ch);
+    var r30=resp.filter(function(r){return new Date(r.at).getTime()>=Date.now()-30*864e5});
+    OGKS.lineChart(ch,r30.map(function(r){return{t:r.at,v:r.spo2,note:r.note,warn:r.spo2<94}}),{min:85,max:100,ticks:[85,90,95,100],ref:94,unit:'%',label:'Son 30 günün SpO2 ölçümleri'});
+    c.appendChild(el('p','chart-note','Son 30 günün SpO2 ölçümleri. Kesikli çizgi %94 alt sınırı.'));
+  }
+
+  /* randevular */
+  var ap=OGKS.load('ogks_appts').filter(function(a){return a.person===p.id&&a.status==='Planned'&&a.date>=today})
+    .sort(function(a,b){return (a.date+a.start)<(b.date+b.start)?-1:1}).slice(0,4);
+  var c1=card('Yaklaşan randevular','ogks-randevu.html','randevu'), u1=el('ul','list'); c1.appendChild(u1);
+  ap.forEach(function(a){
+    var sp=OGKS.USERS.filter(function(u){return u.email===a.spec})[0];
+    item(u1,(a.date===today?'Bugün':short(a.date))+' · '+a.start+'–'+a.end,(sp?sp.name:'')+(a.note?' · '+a.note:''));
+  });
+  if(!ap.length) empty(c1,'Planlı randevu yok.');
+
+  /* kriz özeti */
+  var inc=OGKS.load('ogks_incidents').filter(function(x){return x.person===p.id}).sort(function(a,b){return a.at<b.at?1:-1});
+  var i30=inc.filter(function(x){return new Date(x.at).getTime()>=Date.now()-30*864e5});
+  var c2=card('Kriz günlüğü','ogks-kriz.html','kriz');
+  var m2=el('div','mini');
+  [[i30.length,'Son 30 gün'],[i30.length?(i30.reduce(function(s,x){return s+x.sev},0)/i30.length).toLocaleString('tr-TR',{maximumFractionDigits:1}):'-','Ort. şiddet'],
+   [inc.length?short(inc[0].at):'-','Son kayıt']].forEach(function(x){var d=el('div');d.appendChild(el('b',null,x[0]));d.appendChild(el('span',null,x[1]));m2.appendChild(d);});
+  c2.appendChild(m2);
+  var u2=el('ul','list'); c2.appendChild(u2);
+  inc.slice(0,3).forEach(function(x){
+    var t=OGKS.INC_TYPES.filter(function(y){return y.id===x.type})[0];
+    item(u2,(t?t.name:'Kriz'),short(x.at)+(x.trig?' · '+x.trig:''),el('span','st '+(x.sev>=7?'high':(x.sev>=4?'mid':'ok')),x.sev+'/10'));
+  });
+  if(!inc.length) empty(c2,'Kriz kaydı yok.');
+
+  /* BEP */
+  if(can('bep')){
+    var bep=OGKS.load('ogks_bep'), c3=card('BEP hedefleri','ogks-bep.html','bep'), u3=el('ul','list'); c3.appendChild(u3);
+    var gl=bep.goals.filter(function(g){return g.person===p.id&&g.status!=='Dropped'});
+    gl.forEach(function(g){
+      var sc=bep.scores.filter(function(s){return s.goal===g.id}).sort(function(a,b){return a.date<b.date?-1:1});
+      var last=sc.length?sc[sc.length-1].score:null;
+      var st={Active:['Devam ediyor','act'],Achieved:['Başarıldı','ok'],Paused:['Durduruldu','off']}[g.status]||['',''];
+      var li=item(u3,g.title,null,el('span','st '+st[1],st[0]));
+      var b=el('div','bar'), t=el('span','t'), f=el('i'); f.style.width=(last||0)+'%'; t.appendChild(f); b.appendChild(t);
+      b.appendChild(el('span',null,last==null?'Puan yok':'Son: '+last)); li.appendChild(b);
+    });
+    if(!gl.length) empty(c3,'BEP hedefi yok.');
+  }
+
+  /* ilaçlar */
+  if(can('ilac')){
+    var c4=card('Aktif ilaçlar','ogks-ilac.html','ilac'), u4=el('ul','list'); c4.appendChild(u4);
+    var md=OGKS.MEDS.filter(function(m){return m.person===p.id});
+    var se=OGKS.load('ogks_side_effects');
+    md.forEach(function(m){
+      var w=se.filter(function(r){return r.med===m.id&&!r.feedback}).length;
+      item(u4,m.name,m.frequency+' · '+m.route,w?el('span','st mid',w+' yanıt bekleyen bildirim'):null);
+    });
+    if(!md.length) empty(c4,'Aktif ilaç yok.');
+  }
+
+  /* cihazlar */
+  var eq=OGKS.load('ogks_equipment');
+  var c5=card('Zimmetli cihazlar','ogks-cihaz.html','cihaz'), u5=el('ul','list'); c5.appendChild(u5);
+  var as=eq.assigns.filter(function(a){return a.person===p.id&&!a.to});
+  as.forEach(function(a){
+    var e=eq.items.filter(function(i){return i.id===a.eq})[0]; if(!e) return;
+    var late=e.maint&&e.maint<today;
+    item(u5,e.name,e.serial+' · '+short(a.from,true)+' tarihinden beri',late?el('span','st high','Bakım gecikti'):null);
+  });
+  if(!as.length) empty(c5,'Zimmetli cihaz yok.');
+
+  /* bakım ekibi */
+  var c6=card('Bakım ekibi',null,null), u6=el('ul','list'); c6.appendChild(u6);
+  OGKS.load('ogks_users').filter(function(u){return u.active&&u.care&&u.care.indexOf(p.id)>-1}).forEach(function(u){
+    item(u6,u.name,OGKS.ROLE_TR[u.role]+(u.inst?' · '+OGKS.INSTITUTIONS[u.inst]:''));
+  });
+  if(!u6.children.length) empty(c6,'Bakım ekibi tanımlı değil.');
+})();
+</script>
+</body>
+</html>

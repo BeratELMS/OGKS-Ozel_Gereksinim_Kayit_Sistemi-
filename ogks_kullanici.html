@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>OGKS Kullanıcılar</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="ogks-stil.css">
+<style>
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.bar input{width:min(100%,240px);height:40px}
+table.us{min-width:760px}
+.checks{display:flex;flex-direction:column;gap:6px}
+tr.edit td{background:var(--bg)}
+.editbox{display:flex;gap:16px;flex-wrap:wrap;align-items:center}
+.editbox .checks{flex-direction:row;flex-wrap:wrap;gap:14px}
+tr.passive td{color:var(--muted)}
+.uform{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px}
+.uform .full{grid-column:1/-1}
+.uform .go{width:auto;padding:0 24px;justify-self:start}
+#uCare{flex-direction:row;flex-wrap:wrap;gap:16px}
+@media (max-width:820px){.uform{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+
+<div class="app" id="app" hidden>
+  <aside class="side">
+    <div class="mark"><i aria-hidden="true"></i>OGKS</div>
+    <nav aria-label="Ana menü" id="sideNav"></nav>
+  </aside>
+  <main class="main">
+    <header class="top">
+      <div>
+        <h1>Kullanıcılar ve roller</h1>
+        <p>Hesaplar, roller ve bakım ekibi eşleşmeleri</p>
+      </div>
+      <div class="who">
+        <span class="badge" id="role"></span>
+        <button class="btn" id="out" type="button">Çıkış yap</button>
+      </div>
+    </header>
+
+    <p class="note">Demo: bu sayfadaki değişiklikler tarayıcıda saklanır ve giriş ekranını etkilemez. Gerçek sistemde yeni kullanıcı, şifresini e-postayla gelen bağlantıdan kendisi belirler.</p>
+
+    <div class="kpis">
+      <div class="kpi"><b id="kAll">0</b><span>Kullanıcı</span></div>
+      <div class="kpi"><b id="kAct">0</b><span>Aktif</span></div>
+      <div class="kpi"><b id="kVeli">0</b><span>Veli</span></div>
+      <div class="kpi"><b id="kPro">0</b><span>Uzman ve doktor</span></div>
+    </div>
+
+    <section class="box">
+      <div class="bar">
+        <div class="seg" id="seg" role="group" aria-label="Rol filtresi">
+          <button type="button" data-f="all" aria-pressed="true">Tümü</button>
+          <button type="button" data-f="Veli" aria-pressed="false">Veli</button>
+          <button type="button" data-f="Uzman" aria-pressed="false">Uzman</button>
+          <button type="button" data-f="Doktor" aria-pressed="false">Doktor</button>
+        </div>
+        <input id="q" type="search" placeholder="Ad veya e-posta ara…" aria-label="Kullanıcı ara">
+      </div>
+      <div class="tw">
+        <table class="us">
+          <thead><tr><th>Kullanıcı</th><th>Rol</th><th>Kurum</th><th>Bakım ekibi</th><th>Durum</th><th>İşlem</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <div class="empty" id="empty" hidden>Bu filtrede kullanıcı yok.</div>
+    </section>
+
+    <section class="box" style="margin-top:20px">
+      <h2>Yeni kullanıcı</h2>
+      <form id="uf" novalidate class="uform">
+        <div class="field"><label for="uName">Ad soyad</label><input id="uName" type="text" maxlength="100"></div>
+        <div class="field"><label for="uMail">E-posta</label><input id="uMail" type="email" maxlength="100" placeholder="ad@kurum.com"></div>
+        <div class="two field">
+          <div><label for="uRole">Rol</label><select id="uRole"></select></div>
+          <div><label for="uInst">Kurum</label><select id="uInst"></select></div>
+        </div>
+        <div class="field full">
+          <span class="lbl">Bakım ekibinde olduğu bireyler</span>
+          <div class="checks" id="uCare"></div>
+        </div>
+        <p class="err full" id="uErr" role="alert"></p>
+        <button class="go" type="submit">Kullanıcıyı ekle</button>
+      </form>
+    </section>
+  </main>
+</div>
+
+<div class="note center" id="noaccess" hidden>Bu sayfa yalnızca yönetici içindir. <a href="ogks-panel.html">Panele dön</a></div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="ogks-ortak.js"></script>
+<script>
+(function(){
+  var $=function(i){return document.getElementById(i)}, el=OGKS.el;
+  var user=OGKS.user();
+  OGKS.nav(user,'kullanici');
+  if(!OGKS.canOpen(user,'kullanici')){ $('noaccess').hidden=false; return; }
+  $('app').hidden=false;
+  $('role').textContent=user.roles.map(function(r){return OGKS.ROLE_TR[r]||r}).join(' · ');
+  $('out').addEventListener('click',OGKS.logout);
+
+  var users=OGKS.load('ogks_users');
+  function save(){OGKS.save('ogks_users',users)}
+  var ROLES=['Veli','Uzman','Doktor','Admin'];
+  var PILL={Admin:'off',Veli:'act',Uzman:'ok',Doktor:'mid'};
+  var filter='all', editing=null;
+
+  OGKS.fill($('uRole'),ROLES,function(r){return r},function(r){return OGKS.ROLE_TR[r]});
+  var inst=[{id:'',n:'Yok (veli)'}].concat(Object.keys(OGKS.INSTITUTIONS).map(function(k){return{id:k,n:OGKS.INSTITUTIONS[k]}}));
+  OGKS.fill($('uInst'),inst,function(i){return i.id},function(i){return i.n});
+  function careChecks(box,selected,prefix){
+    box.textContent='';
+    OGKS.PEOPLE.forEach(function(p){
+      var l=el('label','check'), c=el('input'); c.type='checkbox'; c.value=p.id; c.id=prefix+p.id;
+      c.checked=(selected||[]).indexOf(p.id)>-1;
+      l.appendChild(c); l.appendChild(document.createTextNode(' '+p.name)); box.appendChild(l);
+    });
+  }
+  careChecks($('uCare'),[],'nc');
+  function checked(box){return [].filter.call(box.querySelectorAll('input'),function(c){return c.checked}).map(function(c){return +c.value})}
+
+  function render(){
+    $('kAll').textContent=users.length;
+    $('kAct').textContent=users.filter(function(u){return u.active}).length;
+    $('kVeli').textContent=users.filter(function(u){return u.role==='Veli'}).length;
+    $('kPro').textContent=users.filter(function(u){return u.role==='Uzman'||u.role==='Doktor'}).length;
+
+    var q=$('q').value.trim().toLocaleLowerCase('tr');
+    var list=users.filter(function(u){return (filter==='all'||u.role===filter)&&(!q||(u.name+' '+u.email).toLocaleLowerCase('tr').indexOf(q)>-1)});
+    var tb=$('rows'); tb.textContent='';
+    list.forEach(function(u){
+      var tr=el('tr'); if(!u.active) tr.className='passive';
+      var c=el('td'); c.appendChild(document.createTextNode(u.name)); c.appendChild(el('small',null,u.email)); tr.appendChild(c);
+      var r=el('td'); r.appendChild(el('span','st '+PILL[u.role],OGKS.ROLE_TR[u.role])); tr.appendChild(r);
+      tr.appendChild(el('td',null,u.inst?OGKS.INSTITUTIONS[u.inst].split(' ').slice(0,2).join(' '):'—'));
+      var ct=el('td');
+      if(u.care===null) ct.textContent='Tüm bireyler';
+      else if(!u.care.length) ct.textContent='—';
+      else{var ul=el('ul','chips');u.care.forEach(function(id){ul.appendChild(el('li',null,OGKS.person(id).name))});ct.appendChild(ul);}
+      tr.appendChild(ct);
+      var s=el('td'); s.appendChild(el('span','st '+(u.active?'ok':'off'),u.active?'Aktif':'Pasif')); tr.appendChild(s);
+      var td=el('td'), acts=el('div','acts');
+      if(u.role!=='Admin'){
+        var e=el('button','sm','Bireyler'); e.type='button'; e.setAttribute('aria-expanded',editing===u.id);
+        e.addEventListener('click',function(){editing=editing===u.id?null:u.id;render();}); acts.appendChild(e);
+        var t=el('button','sm'+(u.active?' danger':''),u.active?'Pasifleştir':'Aktifleştir'); t.type='button';
+        t.addEventListener('click',function(){
+          if(u.active&&!window.confirm(u.name+' pasifleştirilsin mi? Sisteme giriş yapamaz, kayıtları silinmez.')) return;
+          u.active=!u.active; save(); render(); OGKS.toast(u.name+(u.active?' aktifleştirildi.':' pasifleştirildi.'));
+        });
+        acts.appendChild(t);
+      } else acts.appendChild(document.createTextNode('—'));
+      td.appendChild(acts); tr.appendChild(td);
+      tb.appendChild(tr);
+
+      if(editing===u.id){
+        var er=el('tr','edit'), cell=el('td'); cell.colSpan=6;
+        var box=el('div','editbox'); box.appendChild(el('b',null,u.name+' için bireyler:'));
+        var ch=el('div','checks'); careChecks(ch,u.care,'ec'+u.id+'_'); box.appendChild(ch);
+        var sv=el('button','sm','Kaydet'); sv.type='button';
+        sv.addEventListener('click',function(){u.care=checked(ch);editing=null;save();render();OGKS.toast('Bakım ekibi güncellendi.');});
+        box.appendChild(sv); cell.appendChild(box); er.appendChild(cell); tb.appendChild(er);
+      }
+    });
+    $('empty').hidden=list.length>0;
+  }
+
+  [].forEach.call($('seg').children,function(b){b.addEventListener('click',function(){
+    filter=b.dataset.f;[].forEach.call($('seg').children,function(x){x.setAttribute('aria-pressed',x===b)});render();
+  })});
+  $('q').addEventListener('input',render);
+
+  $('uf').addEventListener('submit',function(ev){
+    ev.preventDefault();
+    var err=$('uErr'); err.textContent='';
+    var name=$('uName').value.trim(), mail=$('uMail').value.trim().toLowerCase(), role=$('uRole').value, ins=$('uInst').value;
+    if(name.length<3){ err.textContent='Ad soyad yazın.'; return; }
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)){ err.textContent='Geçerli bir e-posta yazın.'; return; }
+    if(users.some(function(u){return u.email===mail})){ err.textContent='Bu e-posta zaten kayıtlı.'; return; }
+    if(role!=='Veli'&&!ins){ err.textContent=OGKS.ROLE_TR[role]+' için kurum seçin.'; return; }
+    users.push({id:OGKS.nextId(users),name:name,email:mail,role:role,inst:ins?+ins:null,active:true,care:role==='Admin'?null:checked($('uCare'))});
+    save(); $('uName').value=''; $('uMail').value=''; careChecks($('uCare'),[],'nc'); render(); OGKS.toast(name+' eklendi.');
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

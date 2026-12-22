@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>OGKS SMA Takip</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="ogks-stil.css">
+<style>
+.pick{display:flex;align-items:center;gap:10px;margin-bottom:18px;flex-wrap:wrap}
+.pick label{margin:0}
+.pick select{width:auto;min-width:220px}
+.pick .chips{margin-left:auto}
+.treat{list-style:none;margin:0;padding:0}
+.treat li{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.treat li:last-child{border-bottom:0}
+.treat b{display:block;font-weight:600}
+.treat span.d{color:var(--muted);font-size:14px}
+.chart-wrap{margin-bottom:8px}
+.sect{margin-top:22px}
+</style>
+</head>
+<body>
+
+<div class="app" id="app" hidden>
+  <aside class="side">
+    <div class="mark"><i aria-hidden="true"></i>OGKS</div>
+    <nav aria-label="Ana menü" id="sideNav"></nav>
+  </aside>
+  <main class="main">
+    <header class="top">
+      <div>
+        <h1>SMA takip</h1>
+        <p>Solunum, fonksiyonel değerlendirme ve tedavi takvimi</p>
+      </div>
+      <div class="who">
+        <span class="badge" id="role"></span>
+        <button class="btn" id="out" type="button">Çıkış yap</button>
+      </div>
+    </header>
+
+    <div id="noSma" class="note" hidden>Takip ettiğiniz bireyler arasında SMA tanılı birey yok.</div>
+
+    <div id="content">
+      <div class="pick">
+        <label for="person">Birey</label>
+        <select id="person"></select>
+        <ul class="chips" id="smaInfo" aria-label="SMA bilgileri"></ul>
+      </div>
+
+      <div class="kpis">
+        <div class="kpi"><b id="kSpo2">-</b><span id="kSpo2d">Son SpO2</span></div>
+        <div class="kpi"><b id="kNiv">-</b><span>Ortalama NIV (son 7 gün)</span></div>
+        <div class="kpi"><b id="kHfmse">-</b><span id="kHfmseD">Son HFMSE (66 üzerinden)</span></div>
+        <div class="kpi"><b id="kNext">-</b><span id="kNextD">Sonraki Spinraza dozu</span></div>
+      </div>
+
+      <div class="grid">
+        <div class="col">
+          <section class="box" id="respBox">
+            <h2>Solunum kaydı</h2>
+            <form id="rf" novalidate>
+              <div class="two field">
+                <div><label for="rSpo2">SpO2 (%)</label><input id="rSpo2" type="number" min="50" max="100" inputmode="numeric"></div>
+                <div><label for="rNiv">NIV / BiPAP (saat)</label><input id="rNiv" type="number" min="0" max="24" step="0.5" inputmode="decimal"></div>
+              </div>
+              <div class="field"><label class="check"><input id="rCough" type="checkbox"> Öksürük destek cihazı kullanıldı</label></div>
+              <p class="warnbox" id="rWarn" hidden>SpO2 %94'ün altında. Doktorunuzun verdiği plana uyun; nefes darlığı, morarma veya bilinç değişikliği varsa 112'yi arayın.</p>
+              <div class="field"><label for="rNote">Not (isteğe bağlı)</label><input id="rNote" type="text" maxlength="255" placeholder="Örn. gece öksürük arttı"></div>
+              <p class="err" id="rErr" role="alert"></p>
+              <button class="go" type="submit">Kaydet</button>
+            </form>
+          </section>
+
+          <section class="box" id="funcBox">
+            <h2>Fonksiyonel değerlendirme</h2>
+            <form id="ff" novalidate>
+              <div class="field"><label for="fScale">Ölçek</label><select id="fScale"></select></div>
+              <div class="two field">
+                <div><label for="fScore">Puan</label><input id="fScore" type="number" min="0" inputmode="numeric"></div>
+                <div><label for="fDate">Tarih</label><input id="fDate" type="date"></div>
+              </div>
+              <div class="field"><label for="fNote">Not (isteğe bağlı)</label><input id="fNote" type="text" maxlength="255"></div>
+              <p class="err" id="fErr" role="alert"></p>
+              <button class="go" type="submit">Değerlendirmeyi kaydet</button>
+            </form>
+          </section>
+
+          <section class="box">
+            <h2>Tedavi takvimi</h2>
+            <ul class="treat" id="treat"></ul>
+          </section>
+        </div>
+
+        <div class="col">
+          <section class="box">
+            <div class="box-h">
+              <h2>SpO2, son 30 gün</h2>
+            </div>
+            <div class="chart chart-wrap" id="cSpo2"></div>
+            <p class="chart-note">Kesikli çizgi %94 alt sınırını, kırmızı noktalar bu sınırın altındaki ölçümleri gösterir.</p>
+
+            <div class="sect">
+              <h3>Son solunum kayıtları</h3>
+              <div class="tw">
+                <table>
+                  <thead><tr><th>Tarih</th><th class="num">SpO2</th><th class="num">NIV</th><th>Öksürük cihazı</th><th>Not</th></tr></thead>
+                  <tbody id="rRows"></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <section class="box">
+            <div class="box-h">
+              <h2>Motor fonksiyon</h2>
+              <div class="seg" id="scaleSeg" role="group" aria-label="Ölçek"></div>
+            </div>
+            <div class="chart chart-wrap" id="cFunc"></div>
+            <p class="chart-note" id="funcNote"></p>
+            <div class="sect">
+              <div class="tw">
+                <table>
+                  <thead><tr><th>Tarih</th><th>Ölçek</th><th class="num">Puan</th><th>Not</th><th>Değerlendiren</th></tr></thead>
+                  <tbody id="fRows"></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div class="note center" id="noaccess" hidden>Bu sayfayı görme yetkiniz yok. <a href="ogks-panel.html">Panele dön</a></div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="ogks-ortak.js"></script>
+<script>
+(function(){
+  var $=function(i){return document.getElementById(i)}, el=OGKS.el;
+  var user=OGKS.user();
+  OGKS.nav(user,'sma');
+  if(!OGKS.canOpen(user,'sma')){ $('noaccess').hidden=false; return; }
+  $('app').hidden=false;
+  $('role').textContent=user.roles.map(function(r){return OGKS.ROLE_TR[r]||r}).join(' · ');
+  $('out').addEventListener('click',OGKS.logout);
+
+  var has=function(r){return user.roles.indexOf(r)>-1};
+  var isClinician=has('Admin')||has('Doktor');
+  var LOW=94;
+  var SCALES={
+    'HFMSE':{max:66,unit:'puan',desc:'Hammersmith Fonksiyonel Motor Skalası (0–66). Yüksek puan daha iyi motor fonksiyon demektir.'},
+    'RULM':{max:37,unit:'puan',desc:'Revize Üst Ekstremite Modülü (0–37). Kol ve el fonksiyonunu ölçer.'},
+    'CHOP INTEND':{max:64,unit:'puan',desc:'CHOP INTEND (0–64). Genellikle bebeklik dönemindeki SMA tip 1 için kullanılır.'},
+    '6MWT':{max:600,unit:'m',desc:'6 dakika yürüme testi (metre). Yürüyebilen bireylerde kullanılır.'}
+  };
+
+  var people=OGKS.myPeople(user).filter(function(p){return p.dt===2});
+  if(!people.length){ $('noSma').hidden=false; $('content').hidden=true; return; }
+  OGKS.fill($('person'),people,function(p){return p.id},function(p){return p.name});
+  OGKS.fill($('fScale'),Object.keys(SCALES),function(k){return k},function(k){return k+' (0–'+SCALES[k].max+(SCALES[k].unit==='m'?' m':'')+')'});
+
+  var db=OGKS.load('ogks_sma');
+  function save(){OGKS.save('ogks_sma',db)}
+  var today=OGKS.day(0), scale='HFMSE';
+
+  if(!isClinician) $('funcBox').hidden=true;
+  $('fDate').max=today; $('fDate').value=today;
+
+  Object.keys(SCALES).forEach(function(k){
+    var b=el('button',null,k); b.type='button'; b.dataset.k=k;
+    b.addEventListener('click',function(){scale=k;render();});
+    $('scaleSeg').appendChild(b);
+  });
+
+  $('rSpo2').addEventListener('input',function(){var v=+this.value;$('rWarn').hidden=!(this.value&&v<LOW);});
+  $('person').addEventListener('change',render);
+
+  function pid(){return +$('person').value}
+  function daysTo(s){return Math.round((new Date(s+'T00:00')-new Date(today+'T00:00'))/864e5)}
+
+  function render(){
+    var p=OGKS.person(pid());
+    var info=$('smaInfo'); info.textContent='';
+    if(p.sma){[ 'SMA Tip '+p.sma.type, 'SMN2 kopya: '+p.sma.smn2, p.sma.smn1 ].forEach(function(t){info.appendChild(el('li',null,t))});}
+
+    var resp=db.resp.filter(function(r){return r.person===p.id}).sort(function(a,b){return a.at<b.at?-1:1});
+    var func=db.func.filter(function(f){return f.person===p.id});
+    var treat=db.treat.filter(function(t){return t.person===p.id}).sort(function(a,b){return a.date<b.date?-1:1});
+
+    // özet kutuları
+    var last=resp[resp.length-1];
+    $('kSpo2').textContent=last?'%'+last.spo2:'-';
+    $('kSpo2d').textContent=last?'Son SpO2 · '+OGKS.dateText(last.at,{day:'numeric',month:'short'}):'Son SpO2';
+    var wk=resp.filter(function(r){return new Date(r.at).getTime()>=Date.now()-7*864e5&&r.niv!=null});
+    $('kNiv').textContent=wk.length?(wk.reduce(function(s,r){return s+r.niv},0)/wk.length).toLocaleString('tr-TR',{maximumFractionDigits:1})+' sa':'-';
+    var hf=func.filter(function(f){return f.scale==='HFMSE'}).sort(function(a,b){return a.date<b.date?-1:1});
+    $('kHfmse').textContent=hf.length?hf[hf.length-1].score:'-';
+    $('kHfmseD').textContent=hf.length>1?'Son HFMSE · ilk ölçüme göre '+((hf[hf.length-1].score-hf[0].score)>=0?'+':'')+(hf[hf.length-1].score-hf[0].score):'Son HFMSE (66 üzerinden)';
+    var nx=treat.filter(function(t){return t.status==='Planned'})[0];
+    if(nx){var n=daysTo(nx.date);$('kNext').textContent=n<0?Math.abs(n)+' gün geçti':(n===0?'Bugün':n+' gün');$('kNextD').textContent='Sonraki '+nx.name.split(' ')[0]+' · '+OGKS.dateText(nx.date,{day:'numeric',month:'long'});}
+    else{$('kNext').textContent='-';$('kNextD').textContent='Planlı doz yok';}
+
+    // SpO2 grafiği
+    var since=Date.now()-30*864e5;
+    var r30=resp.filter(function(r){return new Date(r.at).getTime()>=since});
+    var mn=Math.min(85,Math.floor(Math.min.apply(null,r30.map(function(r){return r.spo2}).concat([100]))/5)*5);
+    var ticks=[];for(var t=mn;t<=100;t+=5)ticks.push(t);
+    OGKS.lineChart($('cSpo2'),r30.map(function(r){return{t:r.at,v:r.spo2,note:r.note,warn:r.spo2<LOW}}),
+      {min:mn,max:100,ticks:ticks,ref:LOW,unit:'%',label:'Son 30 günün SpO2 ölçümleri, alt sınır yüzde '+LOW});
+
+    var tb=$('rRows'); tb.textContent='';
+    resp.slice().reverse().slice(0,8).forEach(function(r){
+      var tr=el('tr');
+      tr.appendChild(el('td','nw',OGKS.dateText(r.at,{day:'numeric',month:'short'})+' '+new Date(r.at).toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'})));
+      var s=el('td','num'); s.appendChild(r.spo2<LOW?el('span','st high','%'+r.spo2):document.createTextNode('%'+r.spo2)); tr.appendChild(s);
+      tr.appendChild(el('td','num',r.niv!=null?r.niv.toLocaleString('tr-TR')+' sa':'—'));
+      tr.appendChild(el('td',null,r.cough?'Evet':'Hayır'));
+      tr.appendChild(el('td',null,r.note||'—'));
+      tb.appendChild(tr);
+    });
+
+    // fonksiyon grafiği
+    [].forEach.call($('scaleSeg').children,function(b){b.setAttribute('aria-pressed',b.dataset.k===scale)});
+    var sc=SCALES[scale], fs=func.filter(function(f){return f.scale===scale});
+    var mid=Math.round(sc.max/2);
+    OGKS.lineChart($('cFunc'),fs.map(function(f){return{t:f.date,v:f.score,note:f.note}}),
+      {min:0,max:sc.max,ticks:[0,mid,sc.max],unit:sc.unit==='m'?'m':'',label:scale+' puanlarının zaman içindeki değişimi'});
+    $('funcNote').textContent=sc.desc;
+    var fb=$('fRows'); fb.textContent='';
+    func.slice().sort(function(a,b){return a.date<b.date?1:-1}).forEach(function(f){
+      var tr=el('tr');
+      tr.appendChild(el('td','nw',OGKS.dateText(f.date,{day:'numeric',month:'short',year:'numeric'})));
+      tr.appendChild(el('td',null,f.scale));
+      tr.appendChild(el('td','num',f.score+' / '+SCALES[f.scale].max));
+      tr.appendChild(el('td',null,f.note||'—'));
+      tr.appendChild(el('td','nw',f.by));
+      fb.appendChild(tr);
+    });
+
+    // tedavi takvimi
+    var ul=$('treat'); ul.textContent='';
+    treat.slice().reverse().forEach(function(t){
+      var li=el('li'), w=el('div');
+      w.appendChild(el('b',null,t.name));
+      var n=daysTo(t.date);
+      w.appendChild(el('span','d',OGKS.dateText(t.date)+' · '+t.route+(t.status==='Planned'?(n>=0?' · '+n+' gün sonra':' · '+Math.abs(n)+' gün gecikti'):'')));
+      li.appendChild(w);
+      var right=el('div','acts');
+      right.appendChild(el('span','st '+(t.status==='Done'?'ok':(n<0?'high':'act')),t.status==='Done'?'Uygulandı':(n<0?'Gecikti':'Planlandı')));
+      if(t.status==='Planned'&&isClinician&&t.date<=today){
+        var b=el('button','sm','Uygulandı olarak işaretle'); b.type='button';
+        b.addEventListener('click',function(){
+          t.status='Done'; t.date=today; t.next=OGKS.day(120);
+          db.treat.push({id:OGKS.nextId(db.treat),person:t.person,name:t.name,route:t.route,date:t.next,next:null,status:'Planned'});
+          save(); render(); OGKS.toast('Doz kaydedildi, sonraki doz 4 ay sonraya planlandı.');
+        });
+        right.appendChild(b);
+      }
+      li.appendChild(right); ul.appendChild(li);
+    });
+    if(!treat.length) ul.appendChild(el('li','empty','Planlı tedavi yok.'));
+  }
+
+  $('rf').addEventListener('submit',function(ev){
+    ev.preventDefault();
+    var err=$('rErr'); err.textContent='';
+    var s=$('rSpo2').value.trim(), n=$('rNiv').value.trim();
+    var sv=Number(s), nv=n===''?null:Number(n);
+    if(s===''||!Number.isInteger(sv)||sv<50||sv>100){ err.textContent='SpO2 50 ile 100 arasında tam sayı olmalı.'; return; }
+    if(nv!=null&&(isNaN(nv)||nv<0||nv>24)){ err.textContent='NIV süresi 0 ile 24 saat arasında olmalı.'; return; }
+    db.resp.push({id:OGKS.nextId(db.resp),person:pid(),spo2:sv,niv:nv,cough:$('rCough').checked,note:$('rNote').value.trim(),by:user.name,at:new Date().toISOString()});
+    save();
+    $('rSpo2').value=''; $('rNiv').value=''; $('rNote').value=''; $('rCough').checked=false; $('rWarn').hidden=true;
+    render(); OGKS.toast(sv<LOW?'Kaydedildi. SpO2 alt sınırın altında, doktor panelde uyarı görecek.':'Solunum kaydı eklendi.');
+  });
+
+  $('ff').addEventListener('submit',function(ev){
+    ev.preventDefault();
+    var err=$('fErr'); err.textContent='';
+    var k=$('fScale').value, v=$('fScore').value.trim(), d=$('fDate').value, num=Number(v);
+    if(v===''||isNaN(num)||num<0||num>SCALES[k].max){ err.textContent=k+' puanı 0 ile '+SCALES[k].max+' arasında olmalı.'; return; }
+    if(!d||d>today){ err.textContent='Bugün veya geçmiş bir tarih seçin.'; return; }
+    db.func.push({id:OGKS.nextId(db.func),person:pid(),scale:k,score:num,date:d,by:user.name,note:$('fNote').value.trim()});
+    save(); $('fScore').value=''; $('fNote').value=''; scale=k; render(); OGKS.toast('Değerlendirme kaydedildi.');
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

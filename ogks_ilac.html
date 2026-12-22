@@ -104,13 +104,7 @@ textarea{min-height:96px;resize:vertical}
 <div class="app" id="app" hidden>
   <aside class="side">
     <div class="mark"><i aria-hidden="true"></i>OGKS</div>
-    <nav aria-label="Ana menü">
-      <a href="ogks-panel.html">Genel bakış</a>
-      <a href="ogks-randevu.html">Randevular</a>
-      <a href="ogks-bep.html" id="toBep" hidden>BEP ve eğitim</a>
-      <a href="ogks-kriz.html">Kriz günlüğü</a>
-      <a href="#" class="on" aria-current="page">İlaç ve yan etki</a>
-    </nav>
+    <nav aria-label="Ana menü" id="sideNav"></nav>
   </aside>
   <main class="main">
     <header class="top">
@@ -180,6 +174,7 @@ textarea{min-height:96px;resize:vertical}
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
 
+<script src="ogks-ortak.js"></script>
 <script>
 (function(){
   var $=function(i){return document.getElementById(i)};
@@ -187,69 +182,20 @@ textarea{min-height:96px;resize:vertical}
   var KEY='ogks_side_effects';
 
   /* ---- ÖRNEK VERİ (gerçekte Individuals, Medications ve Users tablolarından gelir) ---- */
-  var PEOPLE=[
-    {id:1,name:'Ayşe Demir'},{id:2,name:'Mehmet Kaya'},
-    {id:3,name:'Zeynep Arslan'},{id:4,name:'Emre Çelik'}
-  ];
-  var MEDS=[
-    {id:1,person:1,name:'Risperidon',          dose:'Reçeteye göre',frequency:'Günde 1, akşam',          route:'Oral'},
-    {id:2,person:2,name:'Evrysdi (risdiplam)', dose:'Reçeteye göre',frequency:'Günde 1, yemekten sonra',route:'Oral'},
-    {id:3,person:2,name:'D vitamini',          dose:'Reçeteye göre',frequency:'Günde 1',                route:'Oral'},
-    {id:4,person:2,name:'Spinraza (nusinersen)',dose:'Hastanede uygulanır',frequency:'4 ayda bir',       route:'İntratekal'},
-    {id:5,person:3,name:'Metilfenidat',        dose:'Reçeteye göre',frequency:'Günde 1, sabah',         route:'Oral'}
-  ];
+  var PEOPLE=OGKS.PEOPLE;
+  var MEDS=OGKS.MEDS;
   var DOCTOR={email:'doktor@test.com',name:'Dr. Selin Aksoy'};
   var ROLE_TR={Admin:'Yönetici',Veli:'Veli',Uzman:'Uzman',Doktor:'Doktor'};
 
 
-  /* ---- DEMO OTURUMU: giriş yapılmadıysa yönetici olarak açılır, üstteki çubuktan rol değiştirilebilir ---- */
-  function ogksUser(){
-    var USERS=[
-      {email:'admin@test.com', name:'Yönetici Hesabı', roles:['Admin'],  care:null},
-      {email:'veli@test.com',  name:'Fatma Demir',     roles:['Veli'],   care:[1,2]},
-      {email:'uzman@test.com', name:'Uzm. Ali Yılmaz', roles:['Uzman'],  care:[1,3,4]},
-      {email:'doktor@test.com',name:'Dr. Selin Aksoy', roles:['Doktor'], care:[2,3]}
-    ];
-    var TR={Admin:'Yönetici',Veli:'Veli',Uzman:'Uzman',Doktor:'Doktor'};
-    var u=null, auto=false;
-    try{ u=JSON.parse(localStorage.getItem('ogks_user')||'null'); }catch(e){}
-    if(!u||!u.name||!Array.isArray(u.roles)){
-      u=USERS[0]; auto=true;
-      try{ localStorage.setItem('ogks_user',JSON.stringify(u)); }catch(e){}
-    }
-    var css=document.createElement('style');
-    css.textContent='.demobar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 16px;background:#F2B84B;color:#16243A;font-size:14px}'+
-      '.demobar label{display:inline;margin:0;font-size:14px;font-weight:400}.demobar b{font-weight:700}.demobar select{width:auto;max-width:100%;height:32px;padding:0 8px;border:1px solid #16243A;border-radius:8px;background:#fff;color:#16243A;font:inherit}'+
-      '.demobar a{color:#16243A;font-weight:600}';
-    document.head.appendChild(css);
-    var bar=document.createElement('div'); bar.className='demobar'; bar.setAttribute('role','region'); bar.setAttribute('aria-label','Demo görünüm');
-    var lb=document.createElement('label'); lb.htmlFor='demoRole';
-    var b=document.createElement('b'); b.textContent='Demo görünüm:'; lb.appendChild(b);
-    lb.appendChild(document.createTextNode(' sayfaya bu kullanıcı gözüyle bakıyorsunuz'));
-    var sel=document.createElement('select'); sel.id='demoRole';
-    USERS.forEach(function(x){
-      var o=document.createElement('option'); o.value=x.email;
-      o.textContent=x.name+' ('+x.roles.map(function(r){return TR[r]}).join(', ')+')';
-      if(x.email===u.email) o.selected=true; sel.appendChild(o);
-    });
-    sel.addEventListener('change',function(){
-      var x=USERS.filter(function(y){return y.email===sel.value})[0];
-      try{ localStorage.setItem('ogks_user',JSON.stringify(x)); }catch(e){}
-      window.location.reload();
-    });
-    bar.appendChild(lb); bar.appendChild(sel);
-    if(auto){ var s=document.createElement('span'); s.textContent='Giriş yapılmadığı için yönetici olarak açıldı.'; bar.appendChild(s); }
-    document.body.insertBefore(bar,document.body.firstChild);
-    return u;
-  }
-  var user=ogksUser();
+  var user=OGKS.user();
+  OGKS.nav(user,'ilac');
   var isAdmin=user.roles.indexOf('Admin')>-1;
   var isDoctor=user.roles.indexOf('Doktor')>-1;
   var isParent=user.roles.indexOf('Veli')>-1;
   if(!isAdmin&&!isDoctor&&!isParent){ $('noaccess').hidden=false; return; }
 
   $('app').hidden=false;
-  if(user.roles.some(function(x){return ['Admin','Veli','Uzman'].indexOf(x)>-1})) $('toBep').hidden=false;
   $('role').textContent=user.roles.map(function(r){return ROLE_TR[r]||r}).join(' · ');
   $('sub').textContent=isDoctor?'Gelen yan etki bildirimlerini yanıtlayın.':'Gözlemlediğiniz yan etkileri doktora bildirin.';
 
@@ -258,22 +204,8 @@ textarea{min-height:96px;resize:vertical}
   function personName(id){var p=PEOPLE.filter(function(x){return x.id===id})[0];return p?p.name:'-'}
   function medOf(id){return MEDS.filter(function(m){return m.id===id})[0]}
 
-  /* ---- veri ---- */
-  function iso(daysAgo,h,m){var d=new Date();d.setDate(d.getDate()-daysAgo);d.setHours(h,m,0,0);return d.toISOString()}
-  function seed(){
-    return [
-      {id:1,med:2,by:'Fatma Demir',severity:2,desc:'Son iki gündür ilacı aldıktan sonra hafif ishal oldu, iştahı biraz azaldı.',
-       at:iso(3,9,40),doctor:DOCTOR.name,feedback:'Risdiplamda görülebilen bir yan etki. Bol sıvı verin, 3 günden uzun sürerse veya ateş eklenirse kontrole gelin.',fbAt:iso(2,14,5)},
-      {id:2,med:1,by:'Fatma Demir',severity:3,desc:'Akşam dozundan sonra sabah çok uykulu kalkıyor, okulda uyuklama şikâyeti geldi.',
-       at:iso(1,20,15),doctor:null,feedback:null,fbAt:null},
-      {id:3,med:5,by:'Uzm. Ali Yılmaz',severity:2,desc:'Seanslarda öğleden sonra belirgin huzursuzluk ve iştahsızlık gözlemlendi.',
-       at:iso(0,11,30),doctor:null,feedback:null,fbAt:null}
-    ];
-  }
-  var reports=null;
-  try{ reports=JSON.parse(localStorage.getItem(KEY)||'null'); }catch(e){}
-  if(!Array.isArray(reports)){ reports=seed(); save(); }
-  function save(){ try{ localStorage.setItem(KEY,JSON.stringify(reports)); }catch(e){} }
+  var reports=OGKS.load(KEY);
+  function save(){ OGKS.save(KEY,reports); }
 
   function canSee(r){ var m=medOf(r.med); return !!m && myIds.indexOf(m.person)>-1; }
   var canReply=isAdmin||isDoctor;

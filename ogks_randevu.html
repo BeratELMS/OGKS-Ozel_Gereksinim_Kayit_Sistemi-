@@ -92,13 +92,7 @@ td small{display:block;color:var(--muted);font-size:13px}
 <div class="app" id="app" hidden>
   <aside class="side">
     <div class="mark"><i aria-hidden="true"></i>OGKS</div>
-    <nav aria-label="Ana menü">
-      <a href="ogks-panel.html" id="toPanel">Genel bakış</a>
-      <a href="#" class="on" aria-current="page">Randevular</a>
-      <a href="ogks-bep.html" id="toBep" hidden>BEP ve eğitim</a>
-      <a href="ogks-kriz.html">Kriz günlüğü</a>
-      <a href="ogks-ilac.html" id="toMed" hidden>İlaç ve yan etki</a>
-    </nav>
+    <nav aria-label="Ana menü" id="sideNav"></nav>
   </aside>
   <main class="main">
     <header class="top">
@@ -175,6 +169,7 @@ td small{display:block;color:var(--muted);font-size:13px}
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
 
+<script src="ogks-ortak.js"></script>
 <script>
 (function(){
   var $=function(i){return document.getElementById(i)};
@@ -182,10 +177,7 @@ td small{display:block;color:var(--muted);font-size:13px}
   var KEY='ogks_appts';
 
   /* ---- ÖRNEK VERİ (gerçekte Individuals ve Users tablolarından gelir) ---- */
-  var PEOPLE=[
-    {id:1,name:'Ayşe Demir'},{id:2,name:'Mehmet Kaya'},
-    {id:3,name:'Zeynep Arslan'},{id:4,name:'Emre Çelik'}
-  ];
+  var PEOPLE=OGKS.PEOPLE;
   var SPECIALISTS=[
     {email:'uzman@test.com', name:'Uzm. Ali Yılmaz', title:'Özel eğitim'},
     {email:'doktor@test.com',name:'Dr. Selin Aksoy', title:'Çocuk nörolojisi'}
@@ -194,50 +186,9 @@ td small{display:block;color:var(--muted);font-size:13px}
   var STATUS={Planned:'Planlandı',Completed:'Tamamlandı',Cancelled:'İptal edildi',NoShow:'Gelmedi'};
 
 
-  /* ---- DEMO OTURUMU: giriş yapılmadıysa yönetici olarak açılır, üstteki çubuktan rol değiştirilebilir ---- */
-  function ogksUser(){
-    var USERS=[
-      {email:'admin@test.com', name:'Yönetici Hesabı', roles:['Admin'],  care:null},
-      {email:'veli@test.com',  name:'Fatma Demir',     roles:['Veli'],   care:[1,2]},
-      {email:'uzman@test.com', name:'Uzm. Ali Yılmaz', roles:['Uzman'],  care:[1,3,4]},
-      {email:'doktor@test.com',name:'Dr. Selin Aksoy', roles:['Doktor'], care:[2,3]}
-    ];
-    var TR={Admin:'Yönetici',Veli:'Veli',Uzman:'Uzman',Doktor:'Doktor'};
-    var u=null, auto=false;
-    try{ u=JSON.parse(localStorage.getItem('ogks_user')||'null'); }catch(e){}
-    if(!u||!u.name||!Array.isArray(u.roles)){
-      u=USERS[0]; auto=true;
-      try{ localStorage.setItem('ogks_user',JSON.stringify(u)); }catch(e){}
-    }
-    var css=document.createElement('style');
-    css.textContent='.demobar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 16px;background:#F2B84B;color:#16243A;font-size:14px}'+
-      '.demobar label{display:inline;margin:0;font-size:14px;font-weight:400}.demobar b{font-weight:700}.demobar select{width:auto;max-width:100%;height:32px;padding:0 8px;border:1px solid #16243A;border-radius:8px;background:#fff;color:#16243A;font:inherit}'+
-      '.demobar a{color:#16243A;font-weight:600}';
-    document.head.appendChild(css);
-    var bar=document.createElement('div'); bar.className='demobar'; bar.setAttribute('role','region'); bar.setAttribute('aria-label','Demo görünüm');
-    var lb=document.createElement('label'); lb.htmlFor='demoRole';
-    var b=document.createElement('b'); b.textContent='Demo görünüm:'; lb.appendChild(b);
-    lb.appendChild(document.createTextNode(' sayfaya bu kullanıcı gözüyle bakıyorsunuz'));
-    var sel=document.createElement('select'); sel.id='demoRole';
-    USERS.forEach(function(x){
-      var o=document.createElement('option'); o.value=x.email;
-      o.textContent=x.name+' ('+x.roles.map(function(r){return TR[r]}).join(', ')+')';
-      if(x.email===u.email) o.selected=true; sel.appendChild(o);
-    });
-    sel.addEventListener('change',function(){
-      var x=USERS.filter(function(y){return y.email===sel.value})[0];
-      try{ localStorage.setItem('ogks_user',JSON.stringify(x)); }catch(e){}
-      window.location.reload();
-    });
-    bar.appendChild(lb); bar.appendChild(sel);
-    if(auto){ var s=document.createElement('span'); s.textContent='Giriş yapılmadığı için yönetici olarak açıldı.'; bar.appendChild(s); }
-    document.body.insertBefore(bar,document.body.firstChild);
-    return u;
-  }
-  var user=ogksUser();
+  var user=OGKS.user();
+  OGKS.nav(user,'randevu');
   $('app').hidden=false;
-  if(user.roles.some(function(x){return ['Admin','Veli','Uzman'].indexOf(x)>-1})) $('toBep').hidden=false;
-  if(user.roles.some(function(x){return ['Admin','Veli','Doktor'].indexOf(x)>-1})) $('toMed').hidden=false;
   $('role').textContent=user.roles.map(function(r){return ROLE_TR[r]||r}).join(' · ');
 
   var isAdmin=user.roles.indexOf('Admin')>-1;
@@ -260,26 +211,8 @@ td small{display:block;color:var(--muted);font-size:13px}
   function personName(id){var p=PEOPLE.filter(function(x){return x.id===id})[0];return p?p.name:'-'}
   function specName(e){var s=SPECIALISTS.filter(function(x){return x.email===e})[0];return s?s.name:'-'}
 
-  /* ---- veri: tarayıcıda saklanır, ilk açılışta örnekle dolar ---- */
-  function seed(){
-    var id=1, U='uzman@test.com', D='doktor@test.com';
-    function a(p,s,day,start,dur,status,note){
-      return {id:id++,person:p,spec:s,date:addDays(day),start:start,end:fromMin(toMin(start)+dur),status:status||'Planned',note:note||''};
-    }
-    return [
-      a(1,U,0,'10:00',45,'','Duyusal entegrasyon seansı'),
-      a(2,D,0,'14:00',30,'','Spinraza sonrası kontrol'),
-      a(4,U,0,'16:00',45),
-      a(4,U,1,'11:00',45),
-      a(3,D,3,'09:30',45,'','Rutin kontrol'),
-      a(4,U,-1,'15:00',45,'Completed'),
-      a(2,D,2,'13:00',30,'Cancelled')
-    ];
-  }
-  var appts=null;
-  try{ appts=JSON.parse(localStorage.getItem(KEY)||'null'); }catch(e){}
-  if(!Array.isArray(appts)){ appts=seed(); save(); }
-  function save(){ try{ localStorage.setItem(KEY,JSON.stringify(appts)); }catch(e){} }
+  var appts=OGKS.load(KEY);
+  function save(){ OGKS.save(KEY,appts); }
 
   /* ---- yetki ---- */
   function canSee(a){

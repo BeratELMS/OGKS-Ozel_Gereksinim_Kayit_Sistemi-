@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>OGKS Cihaz Zimmet</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="ogks-stil.css">
+<style>
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.bar input{width:min(100%,240px);height:40px}
+table.eq{min-width:760px}
+.cols2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin:20px 0;align-items:start}
+@media (max-width:900px){.cols2{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+
+<div class="app" id="app" hidden>
+  <aside class="side">
+    <div class="mark"><i aria-hidden="true"></i>OGKS</div>
+    <nav aria-label="Ana menü" id="sideNav"></nav>
+  </aside>
+  <main class="main">
+    <header class="top">
+      <div>
+        <h1>Cihaz ve materyal zimmet</h1>
+        <p>Tekerlekli sandalye, solunum cihazı, ortez ve eğitim materyali takibi</p>
+      </div>
+      <div class="who">
+        <span class="badge" id="role"></span>
+        <button class="btn" id="out" type="button">Çıkış yap</button>
+      </div>
+    </header>
+
+    <div class="kpis">
+      <div class="kpi"><b id="kAll">0</b><span>Toplam cihaz</span></div>
+      <div class="kpi"><b id="kAs">0</b><span>Zimmetli</span></div>
+      <div class="kpi"><b id="kAv">0</b><span>Boşta</span></div>
+      <div class="kpi"><b id="kMt">0</b><span>Bakımı gecikmiş veya 14 gün içinde</span></div>
+    </div>
+
+    <section class="box">
+        <div class="bar">
+          <div class="seg" id="seg" role="group" aria-label="Durum filtresi">
+            <button type="button" data-f="all" aria-pressed="true">Tümü</button>
+            <button type="button" data-f="Assigned" aria-pressed="false">Zimmetli</button>
+            <button type="button" data-f="Available" aria-pressed="false">Boşta</button>
+            <button type="button" data-f="Maintenance" aria-pressed="false">Bakımda</button>
+          </div>
+          <input id="q" type="search" placeholder="Cihaz veya seri no ara…" aria-label="Cihaz ara">
+        </div>
+        <div class="tw">
+          <table class="eq">
+            <thead><tr><th>Cihaz</th><th>Seri no</th><th>Durum</th><th>Kimde</th><th>Bakım</th><th>İşlem</th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+        <div class="empty" id="empty" hidden>Bu filtrede cihaz yok.</div>
+    </section>
+
+    <div class="cols2">
+    <section class="box">
+      <h2>Zimmet ver</h2>
+      <form id="af" novalidate>
+        <div class="field"><label for="aEq">Cihaz (boşta olanlar)</label><select id="aEq"></select></div>
+        <div class="field"><label for="aPerson">Birey</label><select id="aPerson"></select></div>
+        <div class="field"><label for="aDate">Teslim tarihi</label><input id="aDate" type="date"></div>
+        <div class="field"><label for="aNote">Not (isteğe bağlı)</label><input id="aNote" type="text" maxlength="255" placeholder="Örn. evde kullanım için"></div>
+        <p class="err" id="aErr" role="alert"></p>
+        <button class="go" type="submit">Zimmetle</button>
+      </form>
+    </section>
+    <section class="box" id="newBox">
+      <h2>Yeni cihaz</h2>
+      <form id="nf" novalidate>
+        <div class="field"><label for="nName">Cihaz adı</label><input id="nName" type="text" maxlength="150"></div>
+        <div class="field"><label for="nType">Tür</label><select id="nType"></select></div>
+        <div class="two field">
+          <div><label for="nSerial">Seri no</label><input id="nSerial" type="text" maxlength="100" placeholder="Örn. TS-1002"></div>
+          <div><label for="nMaint">Bakım tarihi</label><input id="nMaint" type="date"></div>
+        </div>
+        <p class="err" id="nErr" role="alert"></p>
+        <button class="go" type="submit">Cihazı ekle</button>
+      </form>
+    </section>
+    </div>
+
+    <section class="box">
+      <h2>Zimmet geçmişi</h2>
+      <div class="tw">
+        <table>
+          <thead><tr><th>Cihaz</th><th>Birey</th><th>Veriliş</th><th>İade</th><th>Veren</th><th>Not</th></tr></thead>
+          <tbody id="hist"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="note center" id="noaccess" hidden>Bu sayfayı görme yetkiniz yok. <a href="ogks-panel.html">Panele dön</a></div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="ogks-ortak.js"></script>
+<script>
+(function(){
+  var $=function(i){return document.getElementById(i)}, el=OGKS.el;
+  var user=OGKS.user();
+  OGKS.nav(user,'cihaz');
+  if(!OGKS.canOpen(user,'cihaz')){ $('noaccess').hidden=false; return; }
+  $('app').hidden=false;
+  $('role').textContent=user.roles.map(function(r){return OGKS.ROLE_TR[r]||r}).join(' · ');
+  $('out').addEventListener('click',OGKS.logout);
+
+  var isAdmin=user.roles.indexOf('Admin')>-1;
+  if(!isAdmin) $('newBox').hidden=true;
+  var STATUS={Available:['Boşta','ok'],Assigned:['Zimmetli','act'],Maintenance:['Bakımda','mid'],Retired:['Kullanım dışı','off']};
+  var TYPES=['Tekerlekli sandalye','Solunum cihazı','Ortez','Fizyoterapi','Duyusal materyal','Eğitim materyali','Diğer'];
+  OGKS.fill($('nType'),TYPES,function(t){return t},function(t){return t});
+
+  var db=OGKS.load('ogks_equipment');
+  function save(){OGKS.save('ogks_equipment',db)}
+  var today=OGKS.day(0), soon=OGKS.day(14), filter='all';
+  var mine=OGKS.myPeople(user), myIds=mine.map(function(p){return p.id});
+  OGKS.fill($('aPerson'),mine,function(p){return p.id},function(p){return p.name});
+  $('aDate').max=today; $('aDate').value=today;
+
+  function eqOf(id){return db.items.filter(function(i){return i.id===id})[0]}
+  function active(eqId){return db.assigns.filter(function(a){return a.eq===eqId&&!a.to})[0]}
+  function who(pid){return myIds.indexOf(pid)>-1?OGKS.person(pid).name:'Başka birey'}  // yetkisi olmayan bireyin adı gösterilmez
+  function short(d){return OGKS.dateText(d,{day:'numeric',month:'short',year:'numeric'})}
+
+  function refreshEqSelect(sel){
+    var av=db.items.filter(function(i){return i.status==='Available'});
+    OGKS.fill($('aEq'),av,function(i){return i.id},function(i){return i.name+' · '+i.serial});
+    if(!av.length){var o=el('option',null,'Boşta cihaz yok');o.value='';$('aEq').appendChild(o);}
+    if(sel) $('aEq').value=sel;
+  }
+
+  function render(){
+    var it=db.items;
+    $('kAll').textContent=it.filter(function(i){return i.status!=='Retired'}).length;
+    $('kAs').textContent=it.filter(function(i){return i.status==='Assigned'}).length;
+    $('kAv').textContent=it.filter(function(i){return i.status==='Available'}).length;
+    $('kMt').textContent=it.filter(function(i){return i.maint&&i.status!=='Retired'&&i.maint<=soon}).length;
+
+    var q=$('q').value.trim().toLocaleLowerCase('tr');
+    var list=it.filter(function(i){
+      return (filter==='all'||i.status===filter)&&(!q||(i.name+' '+i.serial+' '+i.type).toLocaleLowerCase('tr').indexOf(q)>-1);
+    });
+    var tb=$('rows'); tb.textContent='';
+    list.forEach(function(i){
+      var tr=el('tr'), a=active(i.id);
+      var c=el('td'); c.appendChild(document.createTextNode(i.name)); c.appendChild(el('small',null,i.type)); tr.appendChild(c);
+      tr.appendChild(el('td','nw',i.serial));
+      var s=el('td'); s.appendChild(el('span','st '+STATUS[i.status][1],STATUS[i.status][0])); tr.appendChild(s);
+      var w=el('td');
+      if(a){w.appendChild(document.createTextNode(who(a.person)));w.appendChild(el('small',null,short(a.from)+' tarihinden beri'));}
+      else w.textContent='—';
+      tr.appendChild(w);
+      var m=el('td','nw');
+      if(!i.maint) m.textContent='—';
+      else if(i.maint<today) m.appendChild(el('span','st high','Gecikti · '+OGKS.dateText(i.maint,{day:'numeric',month:'short'})));
+      else if(i.maint<=soon) m.appendChild(el('span','st mid',OGKS.dateText(i.maint,{day:'numeric',month:'short'})));
+      else m.textContent=short(i.maint);
+      tr.appendChild(m);
+
+      var acts=el('div','acts'), td=el('td');
+      function btn(txt,fn,cls){var b=el('button','sm'+(cls?' '+cls:''),txt);b.type='button';b.addEventListener('click',fn);acts.appendChild(b);}
+      if(i.status==='Available'){
+        btn('Zimmetle',function(){refreshEqSelect(i.id);$('aPerson').focus();$('af').scrollIntoView({behavior:'smooth',block:'center'});});
+        btn('Bakıma gönder',function(){i.status='Maintenance';save();render();OGKS.toast(i.name+' bakıma gönderildi.');});
+      } else if(i.status==='Assigned'&&a){
+        var canReturn=isAdmin||myIds.indexOf(a.person)>-1;
+        if(canReturn) btn('İade al',function(){
+          if(!window.confirm(i.name+' ('+i.serial+') iade alınsın mı?')) return;
+          a.to=today; i.status='Available'; save(); render(); OGKS.toast('Cihaz iade alındı.');
+        });
+      } else if(i.status==='Maintenance'){
+        btn('Bakımdan döndü',function(){i.status='Available';i.maint=OGKS.day(180);save();render();OGKS.toast('Cihaz kullanıma hazır, sonraki bakım 6 ay sonra.');});
+      }
+      if(!acts.children.length) acts.appendChild(document.createTextNode('—'));
+      td.appendChild(acts); tr.appendChild(td);
+      tb.appendChild(tr);
+    });
+    $('empty').hidden=list.length>0;
+
+    var hb=$('hist'); hb.textContent='';
+    db.assigns.slice().sort(function(x,y){return x.from<y.from?1:-1}).forEach(function(a){
+      var e=eqOf(a.eq); if(!e) return;
+      var tr=el('tr');
+      var c=el('td'); c.appendChild(document.createTextNode(e.name)); c.appendChild(el('small',null,e.serial)); tr.appendChild(c);
+      tr.appendChild(el('td',null,who(a.person)));
+      tr.appendChild(el('td','nw',short(a.from)));
+      var r=el('td','nw'); if(a.to) r.textContent=short(a.to); else r.appendChild(el('span','st act','Kullanımda')); tr.appendChild(r);
+      tr.appendChild(el('td','nw',a.by));
+      tr.appendChild(el('td',null,a.note||'—'));
+      hb.appendChild(tr);
+    });
+    refreshEqSelect($('aEq').value);
+  }
+
+  [].forEach.call($('seg').children,function(b){b.addEventListener('click',function(){
+    filter=b.dataset.f;[].forEach.call($('seg').children,function(x){x.setAttribute('aria-pressed',x===b)});render();
+  })});
+  $('q').addEventListener('input',render);
+
+  $('af').addEventListener('submit',function(ev){
+    ev.preventDefault();
+    var err=$('aErr'); err.textContent='';
+    var eqId=+$('aEq').value, pid=+$('aPerson').value, d=$('aDate').value;
+    var e=eqOf(eqId);
+    if(!e||e.status!=='Available'){ err.textContent='Boşta bir cihaz seçin.'; return; }
+    if(!pid){ err.textContent='Birey seçin.'; return; }
+    if(!d||d>today){ err.textContent='Teslim tarihi bugün veya geçmiş bir tarih olmalı.'; return; }
+    db.assigns.push({id:OGKS.nextId(db.assigns),eq:eqId,person:pid,from:d,to:null,by:user.name,note:$('aNote').value.trim()});
+    e.status='Assigned'; save(); $('aNote').value=''; render();
+    OGKS.toast(e.name+', '+OGKS.person(pid).name+' adına zimmetlendi.');
+  });
+
+  $('nf').addEventListener('submit',function(ev){
+    ev.preventDefault();
+    var err=$('nErr'); err.textContent='';
+    var name=$('nName').value.trim(), serial=$('nSerial').value.trim().toUpperCase(), maint=$('nMaint').value;
+    if(name.length<3){ err.textContent='Cihaz adını yazın.'; return; }
+    if(serial&&db.items.some(function(i){return i.serial===serial})){ err.textContent='Bu seri numarası zaten kayıtlı.'; return; }
+    db.items.push({id:OGKS.nextId(db.items),name:name,type:$('nType').value,serial:serial||'-',status:'Available',maint:maint||null});
+    save(); $('nName').value=''; $('nSerial').value=''; $('nMaint').value=''; render(); OGKS.toast('Cihaz eklendi.');
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

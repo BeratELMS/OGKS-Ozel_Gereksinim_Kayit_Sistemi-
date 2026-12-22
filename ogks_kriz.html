@@ -107,13 +107,7 @@ textarea{min-height:96px;resize:vertical}
 <div class="app" id="app" hidden>
   <aside class="side">
     <div class="mark"><i aria-hidden="true"></i>OGKS</div>
-    <nav aria-label="Ana menü">
-      <a href="ogks-panel.html">Genel bakış</a>
-      <a href="ogks-randevu.html">Randevular</a>
-      <a href="ogks-bep.html" id="toBep" hidden>BEP ve eğitim</a>
-      <a href="#" class="on" aria-current="page">Kriz günlüğü</a>
-      <a href="ogks-ilac.html" id="toMed" hidden>İlaç ve yan etki</a>
-    </nav>
+    <nav aria-label="Ana menü" id="sideNav"></nav>
   </aside>
   <main class="main">
     <header class="top">
@@ -191,6 +185,7 @@ textarea{min-height:96px;resize:vertical}
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
 
+<script src="ogks-ortak.js"></script>
 <script>
 (function(){
   var $=function(i){return document.getElementById(i)};
@@ -199,72 +194,18 @@ textarea{min-height:96px;resize:vertical}
 
   /* ---- ÖRNEK VERİ (gerçekte Individuals, Incident_Types ve Incident_Logs tablolarından gelir) ---- */
   // dt = DisabilityTypeID: 1 Otizm, 2 SMA, 3 Zihinsel, 4 Fiziksel
-  var PEOPLE=[
-    {id:1,name:'Ayşe Demir',dt:1},{id:2,name:'Mehmet Kaya',dt:2},
-    {id:3,name:'Zeynep Arslan',dt:3},{id:4,name:'Emre Çelik',dt:1}
-  ];
-  // dt:null olan tipler herkes için geçerli
-  var TYPES=[
-    {id:1,dt:1,name:'Meltdown (duyusal/duygusal kriz)'},
-    {id:2,dt:1,name:'Kendine zarar verme'},
-    {id:3,dt:2,name:'Solunum sıkıntısı'},
-    {id:4,dt:2,name:'Aspirasyon'},
-    {id:5,dt:2,name:'Düşme / kırık'},
-    {id:6,dt:null,name:'Nöbet'},
-    {id:7,dt:3,name:'Öfke nöbeti'},
-    {id:8,dt:null,name:'Diğer'}
-  ];
+  var PEOPLE=OGKS.PEOPLE;
+  var TYPES=OGKS.INC_TYPES;
   var TRIGGERS=['Gürültü','Kalabalık','Rutin değişikliği','Aktivite geçişi','Yorgunluk','Açlık','Ağrı / hastalık','Bilinmiyor'];
   var ROLE_TR={Admin:'Yönetici',Veli:'Veli',Uzman:'Uzman',Doktor:'Doktor'};
 
 
-  /* ---- DEMO OTURUMU: giriş yapılmadıysa yönetici olarak açılır, üstteki çubuktan rol değiştirilebilir ---- */
-  function ogksUser(){
-    var USERS=[
-      {email:'admin@test.com', name:'Yönetici Hesabı', roles:['Admin'],  care:null},
-      {email:'veli@test.com',  name:'Fatma Demir',     roles:['Veli'],   care:[1,2]},
-      {email:'uzman@test.com', name:'Uzm. Ali Yılmaz', roles:['Uzman'],  care:[1,3,4]},
-      {email:'doktor@test.com',name:'Dr. Selin Aksoy', roles:['Doktor'], care:[2,3]}
-    ];
-    var TR={Admin:'Yönetici',Veli:'Veli',Uzman:'Uzman',Doktor:'Doktor'};
-    var u=null, auto=false;
-    try{ u=JSON.parse(localStorage.getItem('ogks_user')||'null'); }catch(e){}
-    if(!u||!u.name||!Array.isArray(u.roles)){
-      u=USERS[0]; auto=true;
-      try{ localStorage.setItem('ogks_user',JSON.stringify(u)); }catch(e){}
-    }
-    var css=document.createElement('style');
-    css.textContent='.demobar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 16px;background:#F2B84B;color:#16243A;font-size:14px}'+
-      '.demobar label{display:inline;margin:0;font-size:14px;font-weight:400}.demobar b{font-weight:700}.demobar select{width:auto;max-width:100%;height:32px;padding:0 8px;border:1px solid #16243A;border-radius:8px;background:#fff;color:#16243A;font:inherit}'+
-      '.demobar a{color:#16243A;font-weight:600}';
-    document.head.appendChild(css);
-    var bar=document.createElement('div'); bar.className='demobar'; bar.setAttribute('role','region'); bar.setAttribute('aria-label','Demo görünüm');
-    var lb=document.createElement('label'); lb.htmlFor='demoRole';
-    var b=document.createElement('b'); b.textContent='Demo görünüm:'; lb.appendChild(b);
-    lb.appendChild(document.createTextNode(' sayfaya bu kullanıcı gözüyle bakıyorsunuz'));
-    var sel=document.createElement('select'); sel.id='demoRole';
-    USERS.forEach(function(x){
-      var o=document.createElement('option'); o.value=x.email;
-      o.textContent=x.name+' ('+x.roles.map(function(r){return TR[r]}).join(', ')+')';
-      if(x.email===u.email) o.selected=true; sel.appendChild(o);
-    });
-    sel.addEventListener('change',function(){
-      var x=USERS.filter(function(y){return y.email===sel.value})[0];
-      try{ localStorage.setItem('ogks_user',JSON.stringify(x)); }catch(e){}
-      window.location.reload();
-    });
-    bar.appendChild(lb); bar.appendChild(sel);
-    if(auto){ var s=document.createElement('span'); s.textContent='Giriş yapılmadığı için yönetici olarak açıldı.'; bar.appendChild(s); }
-    document.body.insertBefore(bar,document.body.firstChild);
-    return u;
-  }
-  var user=ogksUser();
+  var user=OGKS.user();
+  OGKS.nav(user,'kriz');
   var has=function(r){return user.roles.indexOf(r)>-1};
   var canLog=has('Admin')||has('Veli')||has('Uzman');
 
   $('app').hidden=false;
-  if(user.roles.some(function(x){return ['Admin','Veli','Uzman'].indexOf(x)>-1})) $('toBep').hidden=false;
-  if(has('Admin')||has('Veli')||has('Doktor')) $('toMed').hidden=false;
   $('role').textContent=user.roles.map(function(r){return ROLE_TR[r]||r}).join(' · ');
   $('sub').textContent=canLog?'Kriz anlarını, şiddetini ve tetikleyicilerini kaydedin.':'Takip ettiğiniz bireylerin kriz geçmişi.';
   if(!canLog){ $('formBox').hidden=true; $('grid').classList.add('solo'); }
@@ -274,32 +215,8 @@ textarea{min-height:96px;resize:vertical}
   function personOf(id){return PEOPLE.filter(function(p){return p.id===id})[0]}
   function typeName(id){var t=TYPES.filter(function(x){return x.id===id})[0];return t?t.name:'-'}
 
-  /* ---- veri: tarayıcıda saklanır, ilk açılışta örnekle dolar ---- */
-  function ago(days,h,m){var d=new Date();d.setDate(d.getDate()-days);d.setHours(h,m,0,0);return d.toISOString()}
-  function seed(){
-    return [
-      {id:1,person:1,type:1,sev:6,trig:'Gürültü, Kalabalık',by:'Fatma Demir',at:ago(1,17,40),
-       desc:'Market kasasında sıra beklerken başladı, yaklaşık 15 dakika sürdü. Sessiz bir köşeye alınıp kulaklık takılınca sakinleşti.'},
-      {id:2,person:4,type:2,sev:7,trig:'Aktivite geçişi',by:'Uzm. Ali Yılmaz',at:ago(2,15,10),
-       desc:'Seans sonunda oyuncağı bırakması istenince başını masaya vurdu. Yumuşak yüzeye yönlendirildi, 5 dakikada sakinleşti. Aileye bilgi verildi.'},
-      {id:3,person:4,type:1,sev:5,trig:'Yorgunluk',by:'Uzm. Ali Yılmaz',at:ago(3,16,30),
-       desc:'Günün son seansında ağlama ve yere yatma. Mola verildi, seans kısa tutuldu.'},
-      {id:4,person:2,type:3,sev:6,trig:'Ağrı / hastalık',by:'Fatma Demir',at:ago(4,2,15),
-       desc:'Gece SpO2 %91\'e düştü. Öksürük destek cihazı ve BiPAP ile toparladı, sabah doktora bilgi verildi.'},
-      {id:5,person:1,type:1,sev:4,trig:'Rutin değişikliği',by:'Fatma Demir',at:ago(5,7,50),
-       desc:'Okul servisi farklı saatte gelince evden çıkmak istemedi, 10 dakika sürdü. Görsel program kartıyla anlatılınca bindi.'},
-      {id:6,person:4,type:1,sev:3,trig:'Gürültü',by:'Uzm. Ali Yılmaz',at:ago(6,11,0),
-       desc:'Yan odadaki tadilat sesi sırasında huzursuzluk, kısa süreli kulak kapama ve bağırma.'},
-      {id:7,person:1,type:1,sev:8,trig:'Kalabalık, Gürültü',by:'Fatma Demir',at:ago(12,19,20),
-       desc:'Doğum günü partisinde başladı, 25 dakika sürdü. Arabaya alınınca sakinleşti. Kalabalık ortamlarda kalma süresi kısaltılacak.'},
-      {id:8,person:2,type:5,sev:5,trig:'',by:'Fatma Demir',at:ago(21,10,0),
-       desc:'Tekerlekli sandalyeden transfer sırasında kaydı, kırık yok. Doktor kontrolünde sorun bulunmadı.'}
-    ];
-  }
-  var incidents=null;
-  try{ incidents=JSON.parse(localStorage.getItem(KEY)||'null'); }catch(e){}
-  if(!Array.isArray(incidents)){ incidents=seed(); save(); }
-  function save(){ try{ localStorage.setItem(KEY,JSON.stringify(incidents)); }catch(e){} }
+  var incidents=OGKS.load(KEY);
+  function save(){ OGKS.save(KEY,incidents); }
 
   /* ---- yardımcılar ---- */
   function sevClass(s){return s>=7?'high':(s>=4?'mid':'low')}
