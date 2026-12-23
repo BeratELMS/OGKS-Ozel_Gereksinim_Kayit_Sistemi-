@@ -188,8 +188,7 @@ textarea{min-height:96px;resize:vertical}
   var ROLE_TR={Admin:'Yönetici',Veli:'Veli',Uzman:'Uzman',Doktor:'Doktor'};
 
 
-  var user=OGKS.user();
-  OGKS.nav(user,'ilac');
+  OGKS.start('ilac',['ogks_side_effects'],function(user){
   var isAdmin=user.roles.indexOf('Admin')>-1;
   var isDoctor=user.roles.indexOf('Doktor')>-1;
   var isParent=user.roles.indexOf('Veli')>-1;
@@ -205,10 +204,9 @@ textarea{min-height:96px;resize:vertical}
   function medOf(id){return MEDS.filter(function(m){return m.id===id})[0]}
 
   var reports=OGKS.load(KEY);
-  function save(){ OGKS.save(KEY,reports); }
 
   function canSee(r){ var m=medOf(r.med); return !!m && myIds.indexOf(m.person)>-1; }
-  var canReply=isAdmin||isDoctor;
+  var canReply=isDoctor;   // veritabanı kuralı: yalnızca bakım ekibindeki doktor yanıtlar
 
   /* ---- form (veli ve yönetici bildirir) ---- */
   if(isDoctor&&!isAdmin){ $('formBox').hidden=true; }
@@ -244,12 +242,12 @@ textarea{min-height:96px;resize:vertical}
     if($('med').disabled||!medId){ err.textContent='Bu birey için kayıtlı aktif ilaç yok.'; return; }
     if(!severity){ err.textContent='Şiddet derecesini seçin.'; return; }
     if(desc.length<10){ err.textContent='Gözleminizi biraz daha açık yazın (en az 10 karakter).'; return; }
-    var id=reports.reduce(function(m,r){return Math.max(m,r.id)},0)+1;
-    reports.push({id:id,med:medId,by:user.name,severity:severity,desc:desc,at:new Date().toISOString(),doctor:null,feedback:null,fbAt:null});
-    save();
-    $('desc').value=''; severity=0; $('urgent').hidden=true;
-    [].forEach.call($('sev').children,function(x){x.setAttribute('aria-pressed','false')});
-    setFilter('all'); toast('Bildirim doktora gönderildi.');
+    // sunucu dbo.sp_YanEtkiBildir'i çağırır
+    OGKS.send('POST','/api/side-effects',{med:medId,severity:severity,desc:desc},[KEY]).then(function(){
+      $('desc').value=''; severity=0; $('urgent').hidden=true;
+      [].forEach.call($('sev').children,function(x){x.setAttribute('aria-pressed','false')});
+      setFilter('all'); toast('Bildirim doktora gönderildi.');
+    },function(x){ err.textContent=x.message; });
   });
 
   /* ---- aktif ilaçlar ---- */
@@ -304,8 +302,10 @@ textarea{min-height:96px;resize:vertical}
           ev.preventDefault();
           var t=ta.value.trim();
           if(t.length<5){er.textContent='Yanıt çok kısa.';return;}
-          r.feedback=t; r.doctor=user.name; r.fbAt=new Date().toISOString(); save(); render();
-          toast('Yanıt kaydedildi, aile bilgilendirildi.');
+          // sunucu dbo.sp_YanEtkiYanitla'yı çağırır
+          OGKS.send('POST','/api/side-effects/'+r.id+'/reply',{feedback:t},[KEY]).then(function(){
+            render(); toast('Yanıt kaydedildi, aile bilgilendirildi.');
+          },function(x){ er.textContent=x.message; });
         });
         card.appendChild(form);
       }
@@ -317,12 +317,10 @@ textarea{min-height:96px;resize:vertical}
   var tTimer=null;
   function toast(msg){var t=$('toast');t.textContent=msg;t.hidden=false;clearTimeout(tTimer);tTimer=setTimeout(function(){t.hidden=true},2600);}
 
-  $('out').addEventListener('click',function(){
-    try{localStorage.removeItem('ogks_user')}catch(e){}
-    window.location.href=LOGIN_PAGE;
-  });
+  $('out').addEventListener('click',OGKS.logout);
 
   refreshMeds(); renderMeds(); render();
+  });
 })();
 </script>
 </body>

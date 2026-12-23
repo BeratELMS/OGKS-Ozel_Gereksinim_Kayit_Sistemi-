@@ -105,8 +105,7 @@ table.eq{min-width:760px}
 <script>
 (function(){
   var $=function(i){return document.getElementById(i)}, el=OGKS.el;
-  var user=OGKS.user();
-  OGKS.nav(user,'cihaz');
+  OGKS.start('cihaz',['ogks_equipment'],function(user){
   if(!OGKS.canOpen(user,'cihaz')){ $('noaccess').hidden=false; return; }
   $('app').hidden=false;
   $('role').textContent=user.roles.map(function(r){return OGKS.ROLE_TR[r]||r}).join(' · ');
@@ -119,7 +118,6 @@ table.eq{min-width:760px}
   OGKS.fill($('nType'),TYPES,function(t){return t},function(t){return t});
 
   var db=OGKS.load('ogks_equipment');
-  function save(){OGKS.save('ogks_equipment',db)}
   var today=OGKS.day(0), soon=OGKS.day(14), filter='all';
   var mine=OGKS.myPeople(user), myIds=mine.map(function(p){return p.id});
   OGKS.fill($('aPerson'),mine,function(p){return p.id},function(p){return p.name});
@@ -169,15 +167,15 @@ table.eq{min-width:760px}
       function btn(txt,fn,cls){var b=el('button','sm'+(cls?' '+cls:''),txt);b.type='button';b.addEventListener('click',fn);acts.appendChild(b);}
       if(i.status==='Available'){
         btn('Zimmetle',function(){refreshEqSelect(i.id);$('aPerson').focus();$('af').scrollIntoView({behavior:'smooth',block:'center'});});
-        btn('Bakıma gönder',function(){i.status='Maintenance';save();render();OGKS.toast(i.name+' bakıma gönderildi.');});
+        btn('Bakıma gönder',function(){OGKS.send('POST','/api/equipment/'+i.id+'/maintenance',{action:'send'},['ogks_equipment']).then(function(){render();OGKS.toast(i.name+' bakıma gönderildi.');},function(x){ OGKS.toast(x.message); });});
       } else if(i.status==='Assigned'&&a){
         var canReturn=isAdmin||myIds.indexOf(a.person)>-1;
         if(canReturn) btn('İade al',function(){
           if(!window.confirm(i.name+' ('+i.serial+') iade alınsın mı?')) return;
-          a.to=today; i.status='Available'; save(); render(); OGKS.toast('Cihaz iade alındı.');
+          OGKS.send('POST','/api/equipment/'+i.id+'/return',{},['ogks_equipment']).then(function(){render();OGKS.toast('Cihaz iade alındı.');},function(x){ OGKS.toast(x.message); });
         });
       } else if(i.status==='Maintenance'){
-        btn('Bakımdan döndü',function(){i.status='Available';i.maint=OGKS.day(180);save();render();OGKS.toast('Cihaz kullanıma hazır, sonraki bakım 6 ay sonra.');});
+        btn('Bakımdan döndü',function(){OGKS.send('POST','/api/equipment/'+i.id+'/maintenance',{action:'done'},['ogks_equipment']).then(function(){render();OGKS.toast('Cihaz kullanıma hazır, sonraki bakım 6 ay sonra.');},function(x){ OGKS.toast(x.message); });});
       }
       if(!acts.children.length) acts.appendChild(document.createTextNode('—'));
       td.appendChild(acts); tr.appendChild(td);
@@ -213,9 +211,10 @@ table.eq{min-width:760px}
     if(!e||e.status!=='Available'){ err.textContent='Boşta bir cihaz seçin.'; return; }
     if(!pid){ err.textContent='Birey seçin.'; return; }
     if(!d||d>today){ err.textContent='Teslim tarihi bugün veya geçmiş bir tarih olmalı.'; return; }
-    db.assigns.push({id:OGKS.nextId(db.assigns),eq:eqId,person:pid,from:d,to:null,by:user.name,note:$('aNote').value.trim()});
-    e.status='Assigned'; save(); $('aNote').value=''; render();
-    OGKS.toast(e.name+', '+OGKS.person(pid).name+' adına zimmetlendi.');
+    // sunucu dbo.sp_CihazZimmetle'yi çağırır; cihaz durumunu trigger günceller
+    OGKS.send('POST','/api/equipment/'+eqId+'/assign',{person:pid,date:d,note:$('aNote').value.trim()},['ogks_equipment']).then(function(){
+      $('aNote').value=''; render(); OGKS.toast(e.name+', '+OGKS.person(pid).name+' adına zimmetlendi.');
+    },function(x){ err.textContent=x.message; });
   });
 
   $('nf').addEventListener('submit',function(ev){
@@ -224,11 +223,13 @@ table.eq{min-width:760px}
     var name=$('nName').value.trim(), serial=$('nSerial').value.trim().toUpperCase(), maint=$('nMaint').value;
     if(name.length<3){ err.textContent='Cihaz adını yazın.'; return; }
     if(serial&&db.items.some(function(i){return i.serial===serial})){ err.textContent='Bu seri numarası zaten kayıtlı.'; return; }
-    db.items.push({id:OGKS.nextId(db.items),name:name,type:$('nType').value,serial:serial||'-',status:'Available',maint:maint||null});
-    save(); $('nName').value=''; $('nSerial').value=''; $('nMaint').value=''; render(); OGKS.toast('Cihaz eklendi.');
+    OGKS.send('POST','/api/equipment',{name:name,type:$('nType').value,serial:serial,maint:maint},['ogks_equipment']).then(function(){
+      $('nName').value=''; $('nSerial').value=''; $('nMaint').value=''; render(); OGKS.toast('Cihaz eklendi.');
+    },function(x){ err.textContent=x.message; });
   });
 
   render();
+  });
 })();
 </script>
 </body>

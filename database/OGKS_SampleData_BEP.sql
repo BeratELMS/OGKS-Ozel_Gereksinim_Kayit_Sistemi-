@@ -1,8 +1,4 @@
-/* =====================================================
-   OGKS - BEP ÖRNEK VERİSİ
-   OGKS_SampleData.sql çalıştırıldıktan SONRA bir kez çalıştırılır.
-   (Bireyler ve kullanıcılar o dosyadan gelir.)
-   ===================================================== */
+
 USE OGKS_DB;
 GO
 
@@ -68,9 +64,7 @@ INSERT INTO BEP_Scores(GoalID, ScoredByUserID, Score, Note, ScoreDate) VALUES
 PRINT N'BEP örnek verisi yüklendi.';
 GO
 
--- =====================================================
--- ÖRNEK SORGULAR
--- =====================================================
+
 
 -- 1) Her hedefin ilk puanı, son puanı ve ilerlemesi
 WITH p AS (

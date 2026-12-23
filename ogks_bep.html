@@ -244,8 +244,7 @@ tr:last-child td{border-bottom:0}
   var ROLE_TR={Admin:'Yönetici',Veli:'Veli',Uzman:'Uzman',Doktor:'Doktor'};
   var STATUS={Active:'Devam ediyor',Achieved:'Başarıldı',Paused:'Durduruldu',Dropped:'Bırakıldı'};
 
-  var user=OGKS.user();
-  OGKS.nav(user,'bep');
+  OGKS.start('bep',['ogks_bep'],function(user){
   var has=function(r){return user.roles.indexOf(r)>-1};
   if(!has('Admin')&&!has('Veli')&&!has('Uzman')){ $('noaccess').hidden=false; return; }
   var canEdit=has('Admin')||has('Uzman');
@@ -264,7 +263,6 @@ tr:last-child td{border-bottom:0}
   function nice(s,withYear){return new Date(s+'T00:00').toLocaleDateString('tr-TR',withYear?{day:'numeric',month:'long',year:'numeric'}:{day:'numeric',month:'short'})}
 
   var db=OGKS.load(KEY);
-  function save(){ OGKS.save(KEY,db); }
 
   function goalScores(gid){return db.scores.filter(function(s){return s.goal===gid}).sort(function(a,b){return a.date<b.date?-1:(a.date>b.date?1:a.id-b.id)})}
   function el(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e;}
@@ -308,7 +306,7 @@ tr:last-child td{border-bottom:0}
     $('dTitle').textContent=g.title;
     var st=$('dStatus'); st.className='st '+g.status; st.textContent=STATUS[g.status];
     $('dDesc').textContent=g.desc||'';
-    $('dMeta').textContent='Başlangıç: '+nice(g.start,true)+' · Hedef tarihi: '+nice(g.target,true)+' · Ekleyen: '+g.by;
+    $('dMeta').textContent='Başlangıç: '+nice(g.start,true)+' · Hedef tarihi: '+(g.target?nice(g.target,true):'—')+' · Ekleyen: '+g.by;
 
     var first=sc.length?sc[0].score:null, last=sc.length?sc[sc.length-1].score:null;
     $('kLast').textContent=last==null?'-':last;
@@ -337,7 +335,10 @@ tr:last-child td{border-bottom:0}
     if(canEdit){
       function act(txt,status,msg){
         var b=el('button',null,txt); b.type='button';
-        b.addEventListener('click',function(){g.status=status;save();renderGoals();toast(msg);});
+        b.addEventListener('click',function(){
+          OGKS.send('POST','/api/bep/goals/'+g.id+'/status',{status:status},[KEY]).then(function(){renderGoals();toast(msg);},
+            function(x){toast(x.message);});
+        });
         acts.appendChild(b);
       }
       if(active){ act('Başarıldı olarak işaretle','Achieved','Hedef başarıldı olarak işaretlendi.'); act('Durdur','Paused','Hedef durduruldu.'); }
@@ -404,11 +405,14 @@ tr:last-child td{border-bottom:0}
     if(!dt){ err.textContent='Tarih seçin.'; return; }
     if(dt>day(0)){ err.textContent='Gelecek bir tarihe puan girilemez.'; return; }
     if(dt<g.start){ err.textContent='Tarih, hedefin başlangıcından ('+nice(g.start,true)+') önce olamaz.'; return; }
-    var id=db.scores.reduce(function(m,s){return Math.max(m,s.id)},0)+1;
-    db.scores.push({id:id,goal:current,score:n,note:note,by:user.name,date:dt});
-    save(); $('sScore').value=''; $('sNote').value='';
-    renderGoals();
-    toast(n>=CRITERION?'Puan kaydedildi. Başarı ölçütü karşılandı.':'Puan kaydedildi.');
+    // sunucu dbo.sp_BEPPuanGir'i çağırır; son 3 puan 80+ ise trigger hedefi otomatik "Başarıldı" yapar
+    OGKS.send('POST','/api/bep/scores',{goal:current,score:n,note:note,date:dt},[KEY]).then(function(){
+      $('sScore').value=''; $('sNote').value='';
+      renderGoals();
+      var now=db.goals.filter(function(x){return x.id===g.id})[0];
+      if(now&&now.status==='Achieved') toast('Son 3 puan 80 ve üzeri: hedef otomatik olarak "Başarıldı" yapıldı.');
+      else toast(n>=CRITERION?'Puan kaydedildi. Başarı ölçütü karşılandı.':'Puan kaydedildi.');
+    },function(x){ err.textContent=x.message; });
   });
 
   /* ---- yeni hedef ---- */
@@ -422,23 +426,21 @@ tr:last-child td{border-bottom:0}
     var title=$('gTitle').value.trim(), desc=$('gDesc').value.trim(), target=$('gTarget').value;
     if(title.length<3){ err.textContent='Hedefi yazın (en az 3 karakter).'; return; }
     if(!target||target<=day(0)){ err.textContent='Hedef tarihi bugünden sonra olmalı.'; return; }
-    var id=db.goals.reduce(function(m,g){return Math.max(m,g.id)},0)+1;
-    db.goals.push({id:id,person:+$('person').value,title:title,desc:desc,start:day(0),target:target,status:'Active',by:user.name});
-    save(); current=id;
-    $('gTitle').value=''; $('gDesc').value=''; $('gf').hidden=true; $('newToggle').setAttribute('aria-expanded','false');
-    renderGoals(); toast('Hedef eklendi.');
+    OGKS.send('POST','/api/bep/goals',{person:+$('person').value,title:title,desc:desc,target:target},[KEY]).then(function(res){
+      current=res&&res.id;
+      $('gTitle').value=''; $('gDesc').value=''; $('gf').hidden=true; $('newToggle').setAttribute('aria-expanded','false');
+      renderGoals(); toast('Hedef eklendi.');
+    },function(x){ err.textContent=x.message; });
   });
 
   var tTimer=null;
   function toast(msg){var t=$('toast');t.textContent=msg;t.hidden=false;clearTimeout(tTimer);tTimer=setTimeout(function(){t.hidden=true},2600);}
 
-  $('out').addEventListener('click',function(){
-    try{localStorage.removeItem('ogks_user')}catch(e){}
-    window.location.href=LOGIN_PAGE;
-  });
+  $('out').addEventListener('click',OGKS.logout);
 
   if(!myPeople.length){ $('detail').hidden=true; $('gEmpty').hidden=false; }
   else renderGoals();
+  });
 })();
 </script>
 </body>

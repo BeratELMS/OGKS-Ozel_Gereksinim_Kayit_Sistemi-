@@ -167,18 +167,24 @@ a{color:var(--accent);font-weight:600}
     try{ if($('rem').checked){localStorage.setItem('ogks_email',v)}else{localStorage.removeItem('ogks_email')} }catch(e){}
 
     go.disabled=true; go.textContent='Giriş yapılıyor…';
-    // DEMO GİRİŞ: kullanıcılar burada örnek olarak duruyor (gerçekte Users tablosundan gelir)
-    var USERS=[
-      {email:'admin@test.com',  pw:'admin123',  name:'Yönetici Hesabı', roles:['Admin'],  care:null},
-      {email:'veli@test.com',   pw:'veli123',   name:'Fatma Demir',     roles:['Veli'],   care:[1,2]},
-      {email:'uzman@test.com',  pw:'uzman123',  name:'Uzm. Ali Yılmaz', roles:['Uzman'],  care:[1,3,4]},
-      {email:'doktor@test.com', pw:'doktor123', name:'Dr. Selin Aksoy', roles:['Doktor'], care:[2,3]}
-    ];
-    var u=USERS.filter(function(x){return x.email===v.toLowerCase() && x.pw===pw.value})[0];
-    go.disabled=false; go.textContent='Giriş yap';
-    if(!u){ notice('E-posta veya şifre hatalı.'); return; }
-    try{ localStorage.setItem('ogks_user',JSON.stringify({email:u.email,name:u.name,roles:u.roles,care:u.care})); }catch(e){}
-    window.location.href='ogks-panel.html';
+    // Gerçek giriş: şifre sunucuda veritabanındaki BCrypt hash ile karşılaştırılır, oturum çerezle tutulur
+    if(location.protocol==='file:'){
+      go.disabled=false; go.textContent='Giriş yap';
+      notice('Sayfa dosyadan açılmış. Önce OgksApi klasöründe "dotnet run" çalıştırın, sonra http://localhost:5080 adresini açın.');
+      return;
+    }
+    fetch('/api/login',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({email:v,password:pw.value})})
+      .then(function(r){ return r.json().catch(function(){return {}}).then(function(d){ return {ok:r.ok,d:d}; }); })
+      .then(function(x){
+        go.disabled=false; go.textContent='Giriş yap';
+        if(x.ok){ window.location.href='ogks-panel.html'; return; }
+        notice(x.d.message||'Giriş yapılamadı.');
+      })
+      .catch(function(){
+        go.disabled=false; go.textContent='Giriş yap';
+        notice('Sunucuya ulaşılamadı. OgksApi sunucusunun çalıştığından emin olun.');
+      });
   });
 })();
 </script>

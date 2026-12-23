@@ -1,11 +1,4 @@
-/* =====================================================
-   OGKS ORTAK MODÜL
-   Tüm sayfalar bu dosyayı kullanır:
-   - demo oturumu ve rol değiştirme çubuğu
-   - role göre sol menü
-   - örnek veri (gerçek sistemde bu veriler SQL Server'dan, API üzerinden gelir)
-   Veriler tarayıcının localStorage alanında saklanır; ilk açılışta örnekle dolar.
-   ===================================================== */
+
 var OGKS = (function () {
 
   /* ---------- kullanıcılar, bireyler, roller ---------- */
@@ -307,9 +300,7 @@ var OGKS = (function () {
     return d.toLocaleDateString('tr-TR', opt || { day: 'numeric', month: 'long', year: 'numeric' });
   }
 
-  /* ---------- tek serili çizgi grafik (zaman ekseni) ----------
-     pts:  [{ t: 'YYYY-MM-DD' veya ISO tarih, v: sayı, note: '', warn: true/false }]
-     opts: { min, max, ticks: [..], ref: sayı, unit: '', label: 'ekran okuyucu metni' } */
+  
   function lineChart(box, pts, opts) {
     var NS = 'http://www.w3.org/2000/svg';
     function sv(tag, a, txt) { var e = document.createElementNS(NS, tag); for (var k in a) e.setAttribute(k, a[k]); if (txt != null) e.textContent = txt; return e; }

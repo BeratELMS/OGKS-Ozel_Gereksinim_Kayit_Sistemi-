@@ -41,7 +41,7 @@ tr.passive td{color:var(--muted)}
       </div>
     </header>
 
-    <p class="note">Demo: bu sayfadaki değişiklikler tarayıcıda saklanır ve giriş ekranını etkilemez. Gerçek sistemde yeni kullanıcı, şifresini e-postayla gelen bağlantıdan kendisi belirler.</p>
+    <p class="note">Yeni kullanıcının geçici şifresi <b>test1234</b> olarak atanır (veritabanında BCrypt hash olarak saklanır). Gerçek kullanımda bu şifre ilk girişte değiştirilmelidir.</p>
 
     <div class="kpis">
       <div class="kpi"><b id="kAll">0</b><span>Kullanıcı</span></div>
@@ -96,15 +96,13 @@ tr.passive td{color:var(--muted)}
 <script>
 (function(){
   var $=function(i){return document.getElementById(i)}, el=OGKS.el;
-  var user=OGKS.user();
-  OGKS.nav(user,'kullanici');
+  OGKS.start('kullanici',['ogks_users'],function(user){
   if(!OGKS.canOpen(user,'kullanici')){ $('noaccess').hidden=false; return; }
   $('app').hidden=false;
   $('role').textContent=user.roles.map(function(r){return OGKS.ROLE_TR[r]||r}).join(' · ');
   $('out').addEventListener('click',OGKS.logout);
 
   var users=OGKS.load('ogks_users');
-  function save(){OGKS.save('ogks_users',users)}
   var ROLES=['Veli','Uzman','Doktor','Admin'];
   var PILL={Admin:'off',Veli:'act',Uzman:'ok',Doktor:'mid'};
   var filter='all', editing=null;
@@ -150,7 +148,10 @@ tr.passive td{color:var(--muted)}
         var t=el('button','sm'+(u.active?' danger':''),u.active?'Pasifleştir':'Aktifleştir'); t.type='button';
         t.addEventListener('click',function(){
           if(u.active&&!window.confirm(u.name+' pasifleştirilsin mi? Sisteme giriş yapamaz, kayıtları silinmez.')) return;
-          u.active=!u.active; save(); render(); OGKS.toast(u.name+(u.active?' aktifleştirildi.':' pasifleştirildi.'));
+          var yeni=!u.active;
+          OGKS.send('POST','/api/users/'+u.id+'/active',{active:yeni},['ogks_users']).then(function(){
+            render(); OGKS.toast(u.name+(yeni?' aktifleştirildi.':' pasifleştirildi.'));
+          },function(x){ OGKS.toast(x.message); });
         });
         acts.appendChild(t);
       } else acts.appendChild(document.createTextNode('—'));
@@ -162,7 +163,9 @@ tr.passive td{color:var(--muted)}
         var box=el('div','editbox'); box.appendChild(el('b',null,u.name+' için bireyler:'));
         var ch=el('div','checks'); careChecks(ch,u.care,'ec'+u.id+'_'); box.appendChild(ch);
         var sv=el('button','sm','Kaydet'); sv.type='button';
-        sv.addEventListener('click',function(){u.care=checked(ch);editing=null;save();render();OGKS.toast('Bakım ekibi güncellendi.');});
+        sv.addEventListener('click',function(){
+          OGKS.send('POST','/api/users/'+u.id+'/care',{care:checked(ch)},['ogks_users']).then(function(){editing=null;render();OGKS.toast('Bakım ekibi güncellendi.');},function(x){ OGKS.toast(x.message); });
+        });
         box.appendChild(sv); cell.appendChild(box); er.appendChild(cell); tb.appendChild(er);
       }
     });
@@ -182,11 +185,13 @@ tr.passive td{color:var(--muted)}
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)){ err.textContent='Geçerli bir e-posta yazın.'; return; }
     if(users.some(function(u){return u.email===mail})){ err.textContent='Bu e-posta zaten kayıtlı.'; return; }
     if(role!=='Veli'&&!ins){ err.textContent=OGKS.ROLE_TR[role]+' için kurum seçin.'; return; }
-    users.push({id:OGKS.nextId(users),name:name,email:mail,role:role,inst:ins?+ins:null,active:true,care:role==='Admin'?null:checked($('uCare'))});
-    save(); $('uName').value=''; $('uMail').value=''; careChecks($('uCare'),[],'nc'); render(); OGKS.toast(name+' eklendi.');
+    OGKS.send('POST','/api/users',{name:name,email:mail,role:role,inst:ins?+ins:null,care:role==='Admin'?[]:checked($('uCare'))},['ogks_users']).then(function(){
+      $('uName').value=''; $('uMail').value=''; careChecks($('uCare'),[],'nc'); render(); OGKS.toast(name+' eklendi. Geçici şifre: test1234');
+    },function(x){ err.textContent=x.message; });
   });
 
   render();
+  });
 })();
 </script>
 </body>

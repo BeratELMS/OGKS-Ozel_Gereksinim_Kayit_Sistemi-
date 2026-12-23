@@ -19,19 +19,49 @@ Aileler, özel eğitim uzmanları ve doktorlar arasındaki veri dağınıklığ�
 | ![SMA](ekran/07-sma.png) | ![Cihaz](ekran/08-cihaz.png) |
 | **Kullanıcılar ve roller** | **Birey detayı** |
 | ![Kullanıcılar](ekran/09-kullanicilar.png) | ![Birey](ekran/10-birey-detay.png) |
+| **Birey ekle / düzenle** | |
+| ![Birey kaydı](ekran/11-birey-kayit.png) | |
 
 ## 🧩 Modüller
 
 | # | Modül | Ekran | Tablolar |
 |---|---|---|---|
 | 1 | **Kullanıcı ve rol yönetimi (RBAC)** – veli, uzman, doktor ve yönetici yetkileri | `ogks-kullanici.html` | Institution, Users, Roles, User_Roles |
-| 2 | **Birey ve profil yönetimi** – temel bilgiler, tanılar (ICD-10), bakım ekibi | `ogks-panel.html`, `ogks-birey.html` | Individuals, Disability_Types, Diagnosis_Profiles, Care_Team |
+| 2 | **Birey ve profil yönetimi** – temel bilgiler, tanılar (ICD-10), bakım ekibi | `ogks-panel.html`, `ogks-birey.html`, `ogks-birey-kayit.html` | Individuals, Disability_Types, Diagnosis_Profiles, Care_Team |
 | 3 | **Eğitim ve dijital BEP** – hedefler, seans puanları, ilerleme grafiği | `ogks-bep.html` | BEP_Goals, BEP_Scores |
 | 4 | **Randevu ve seans yönetimi** – planlama, durum takibi, çakışma önleme | `ogks-randevu.html` | Appointments, Sessions |
 | 5 | **Kriz ve tetikleyici günlüğü** – şiddet, tetikleyici, karar destek özeti | `ogks-kriz.html` | Incident_Types, Incident_Logs |
 | 6 | **İlaç ve yan etki** – bakıcı bildirir, doktor yanıtlar | `ogks-ilac.html` | Medications, Medication_Logs, Side_Effect_Reports |
 | 7 | **Materyal ve cihaz zimmet** – zimmet, iade, bakım takibi | `ogks-cihaz.html` | Equipment, Equipment_Assignments |
 | 8 | **SMA ve solunum takibi** – SpO2, NIV, HFMSE/RULM, Spinraza takvimi | `ogks-sma.html` | SMA_Clinical_Details, Respiratory_Logs, Functional_Assessments, Treatment_Schedules, Growth_Records |
+
+## 🏗️ Mimari
+
+```
+Tarayıcı (HTML + JavaScript)  ──HTTP/JSON──►  OgksApi (C#, ASP.NET Core 8)  ──SQL──►  SQL Server (OGKS_DB)
+  ogks-*.html, ogks-ortak.js                   giriş, yetki, /api/... uçları           24 tablo, view, procedure, trigger
+```
+
+- Sayfalar veriyi `GET /api/data?keys=...` ile alır; ekledikleri ve değiştirdikleri her kayıt API üzerinden **doğrudan veritabanına** yazılır. Arayüzde eklenen bir kayıt SSMS'te ilgili tabloda hemen görünür.
+- Kayıt işlemlerinin çoğu **stored procedure** çağırır (`sp_RandevuOlustur`, `sp_KrizKaydet`, `sp_YanEtkiBildir`, `sp_BEPPuanGir`, `sp_CihazZimmetle` ...). İş kuralı ihlalinde procedure veya trigger'ın `THROW` ettiği Türkçe mesaj, ekranda formun altında gösterilir.
+- Giriş: şifre veritabanındaki **BCrypt hash** ile karşılaştırılır, oturum `HttpOnly` çerezle tutulur.
+- Yetki iki katmanlıdır: API rolü kontrol eder, veritabanındaki `fn_YetkiliMi` fonksiyonu da kullanıcının yalnızca bakım ekibindeki bireylerin verisini görmesini sağlar.
+
+### API uçları
+
+| Yöntem | Uç | Ne yapar | Veritabanında |
+|---|---|---|---|
+| POST | `/api/login`, `/api/logout` | Giriş / çıkış | `Users`, `User_Roles`, `Care_Team` |
+| GET | `/api/session` | Oturumdaki kullanıcı | |
+| GET | `/api/data?keys=...` | Ekranların verisi (yetkiye göre süzülür) | tüm tablolar + `fn_YetkiliMi` |
+| POST | `/api/appointments`, `/api/appointments/{id}/status` | Randevu oluştur, durum değiştir | `sp_RandevuOlustur`, `sp_RandevuDurumGuncelle` |
+| POST | `/api/incidents` | Kriz kaydı | `sp_KrizKaydet` |
+| POST | `/api/side-effects`, `/api/side-effects/{id}/reply` | Yan etki bildir, doktor yanıtı | `sp_YanEtkiBildir`, `sp_YanEtkiYanitla` |
+| POST | `/api/bep/goals`, `/api/bep/goals/{id}/status`, `/api/bep/scores` | BEP hedefi, durum, seans puanı | `BEP_Goals`, `sp_BEPPuanGir` + trigger |
+| POST | `/api/sma/resp`, `/api/sma/func`, `/api/sma/treat/{id}/done` | Solunum, motor skor, doz | `Respiratory_Logs`, `Functional_Assessments`, `Treatment_Schedules` |
+| POST | `/api/equipment/...` | Zimmet, iade, bakım, yeni cihaz | `sp_CihazZimmetle`, `sp_CihazIadeAl` + trigger |
+| POST | `/api/users/...` | Kullanıcı ekle, pasifleştir, bakım ekibi | `Users`, `User_Roles`, `Care_Team` (transaction) |
+| GET/POST/PUT | `/api/individuals/...` | Birey ekle, düzenle, pasifleştir | `Individuals`, `Diagnosis_Profiles` (transaction) |
 
 ## 🗄️ Veritabanı
 
@@ -132,7 +162,7 @@ erDiagram
     }
 ```
 
-### Veritabanı nesneleri (`OGKS_Objects.sql`)
+### Veritabanı nesneleri (`database/OGKS_Objects.sql`)
 
 | Tür | Ad | Ne yapar |
 |---|---|---|
@@ -166,17 +196,27 @@ Dosyaları **bu sırayla** çalıştırın:
 
 | Sıra | Dosya | İçerik |
 |---|---|---|
-| 1 | `OGKS_DB.sql` | 24 tablo, kısıtlar ve index'ler |
-| 2 | `OGKS_SampleData.sql` | Roller, kullanıcılar, bireyler, tanılar, kriz, randevu, ilaç, yan etki |
-| 3 | `OGKS_SampleData_BEP.sql` | BEP hedefleri ve seans puanları |
-| 4 | `OGKS_SampleData_Ek.sql` | SMA solunum/motor skor/tedavi verisi, cihazlar, ek kullanıcılar |
-| 5 | `OGKS_Objects.sql` | Fonksiyon, view, trigger ve stored procedure'ler |
+| 1 | `database/OGKS_DB.sql` | 24 tablo, kısıtlar ve index'ler |
+| 2 | `database/OGKS_SampleData.sql` | Roller, kullanıcılar, bireyler, tanılar, kriz, randevu, ilaç, yan etki |
+| 3 | `database/OGKS_SampleData_BEP.sql` | BEP hedefleri ve seans puanları |
+| 4 | `database/OGKS_SampleData_Ek.sql` | SMA solunum/motor skor/tedavi verisi, cihazlar, ek kullanıcılar |
+| 5 | `database/OGKS_Objects.sql` | Fonksiyon, view, trigger ve stored procedure'ler |
 
 Örnek veri dosyaları tarihleri `GETDATE()`'e göre hesaplar, veri her zaman güncel görünür. Dolu tabloda tekrar çalıştırılırsa kendini durdurur (çift kayıt oluşmaz). Gereken sürüm: **SQL Server 2017 veya üzeri**.
 
-### 2. Arayüz
+### 2. Sunucu ve arayüz
 
-Kurulum gerekmez. `ogks-giris.html` dosyasını tarayıcıda açın. Giriş yapmadan başka bir sayfa açılırsa yönetici olarak açılır; üstteki **Demo görünüm** çubuğundan rol değiştirilebilir.
+1. **.NET 8 SDK** kurulu olmalı (komut satırında `dotnet --version` ile kontrol edin).
+2. **Bağlantı ayarı gerekmez.** `appsettings.json` içinde bağlantı `"auto"` olarak bırakıldığında sunucu, bilgisayardaki SQL Server kurulumlarını (varsayılan, adlandırılmış, SQLEXPRESS, LocalDB) Windows kimlik doğrulamasıyla sırayla dener ve içinde `OGKS_DB` olanı kullanır. Bulduğu sunucuyu terminale yeşil yazıyla yazar. Otomatik bulamazsa `"auto"` yerine bağlantı cümlesi yazılabilir:
+   `Server=localhost\\KURULUMADI;Database=OGKS_DB;Trusted_Connection=True;TrustServerCertificate=True;`
+3. Sunucuyu başlatın:
+   ```
+   cd OgksApi
+   dotnet run
+   ```
+4. Tarayıcıda **http://localhost:5080** adresini açın. Giriş ekranı gelir.
+
+> Sayfalar dosyaya çift tıklanarak değil, sunucu üzerinden açılmalıdır; aksi halde veritabanına bağlanamaz ve ekranda nasıl açılacağı yazar.
 
 | Rol | E-posta | Şifre | Görebildiği bireyler |
 |---|---|---|---|
@@ -185,7 +225,9 @@ Kurulum gerekmez. `ogks-giris.html` dosyasını tarayıcıda açın. Giriş yapm
 | Uzman | `uzman@test.com` | `uzman123` | Ayşe, Zeynep, Emre |
 | Doktor | `doktor@test.com` | `doktor123` | Mehmet, Zeynep |
 
-> Arayüz bir **demo** olarak hazırlanmıştır: veriler tarayıcıda (localStorage) saklanır, veritabanına bağlı değildir. Ekrandaki örnek veriler SQL örnek veri dosyalarıyla birebir aynıdır. Gerçek kullanımda arayüz, aradaki bir API üzerinden bu stored procedure'leri çağırır.
+Ek örnek kullanıcıların ve yönetici ekranından eklenen yeni kullanıcıların şifresi `test1234`'tür.
+
+**Demo modu:** `appsettings.json` içindeki `"DemoMode": true` iken sayfaların üstünde sarı bir rol çubuğu çıkar; sunumda tek tıkla başka kullanıcının gözünden bakmak için kullanılır. Gerçek kullanımda `false` yapılır, o zaman yalnızca şifreyle giriş yapılabilir.
 
 ## 🔐 Rol ve yetki matrisi
 
@@ -206,14 +248,24 @@ Her rol yalnızca **bakım ekibinde olduğu bireylerin** verisini görür. Aynı
 
 ```
 OGKS_Proje/
-├── OGKS_DB.sql                 # tablolar
-├── OGKS_SampleData.sql         # örnek veri (temel)
-├── OGKS_SampleData_BEP.sql     # örnek veri (BEP)
-├── OGKS_SampleData_Ek.sql      # örnek veri (SMA, cihaz, ek kullanıcılar)
-├── OGKS_Objects.sql            # fonksiyon, view, trigger, stored procedure
+├── database/
+│   ├── OGKS_DB.sql             # tablolar
+│   ├── OGKS_SampleData.sql     # örnek veri (temel)
+│   ├── OGKS_SampleData_BEP.sql # örnek veri (BEP)
+│   ├── OGKS_SampleData_Ek.sql  # örnek veri (SMA, cihaz, ek kullanıcılar)
+│   └── OGKS_Objects.sql        # fonksiyon, view, trigger, stored procedure
+├── OgksApi/                    # C# sunucu (ASP.NET Core 8)
+│   ├── Program.cs              # başlangıç, giriş/oturum, hata yönetimi, sayfaların sunulması
+│   ├── DataEndpoints.cs        # okuma uçları (/api/data)
+│   ├── ActionEndpoints.cs      # kayıt uçları (stored procedure çağrıları)
+│   ├── Db.cs                   # parametreli SQL yardımcısı, transaction
+│   ├── ConnectionFinder.cs     # SQL Server'ı otomatik bulma
+│   ├── appsettings.json        # bağlantı cümlesi, port, demo modu
+│   └── OgksApi.csproj
 ├── ogks-giris.html             # giriş
 ├── ogks-panel.html             # genel bakış ve karar destek paneli
 ├── ogks-birey.html             # birey detayı
+├── ogks-birey-kayit.html       # birey ekle / düzenle (yönetici)
 ├── ogks-randevu.html           # randevu ve seans
 ├── ogks-bep.html               # BEP ve eğitim
 ├── ogks-kriz.html              # kriz günlüğü
@@ -221,9 +273,9 @@ OGKS_Proje/
 ├── ogks-sma.html               # SMA takip
 ├── ogks-cihaz.html             # cihaz zimmet
 ├── ogks-kullanici.html         # kullanıcılar ve roller
-├── ogks-ortak.js               # ortak modül: oturum, menü, örnek veri, grafik
+├── ogks-ortak.js               # ortak modül: oturum, API çağrıları, menü, grafik
 ├── ogks-stil.css               # ortak stil
-└── ekran/                      # ekran görüntüleri
+└── ekran/                      # ekran görüntüleri ve ER diyagramı
 ```
 
 ## 🛡️ Güvenlik ve KVKK
@@ -231,9 +283,11 @@ OGKS_Proje/
 - TC kimlik numarası ve sağlık verisi **özel nitelikli kişisel veridir** (KVKK md. 6). Arayüzde TC numarası listelenmez; yetkisi olmayan kullanıcı başka bireyin adını bile göremez ("Başka birey").
 - Şifreler düz metin değil, **BCrypt hash** olarak saklanır.
 - Yetki kontrolü veritabanı tarafında da (`fn_YetkiliMi`) yapılır, arayüze güvenilmez.
+- Tüm SQL sorguları **parametreli** çalışır (SQL injection'a kapalı); oturum çerezi `HttpOnly` olduğu için JavaScript tarafından okunamaz.
+- Sunucu yalnızca `.html`, `.js`, `.css` ve resim dosyalarını dışarı verir; `appsettings.json` ve `.sql` dosyaları tarayıcıdan açılamaz.
 - Kullanıcı silinmez, **pasifleştirilir**; geçmiş kayıtlar korunur.
 - Sistem acil durum bildirimi için değildir: yüksek şiddetli kriz ve düşük SpO2 girişlerinde ekranda **112** uyarısı gösterilir.
 
 ## 🧰 Teknolojiler
 
-Microsoft SQL Server (T-SQL) · HTML5 · CSS3 · JavaScript (çerçevesiz) · Mermaid (ER diyagramı)
+Microsoft SQL Server (T-SQL) · C# / ASP.NET Core 8 (Minimal API) · Microsoft.Data.SqlClient · BCrypt.Net · HTML5 · CSS3 · JavaScript (çerçevesiz) · Mermaid (ER diyagramı)

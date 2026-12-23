@@ -61,6 +61,8 @@ td a{color:var(--accent);font-weight:600;text-decoration:none}
 td a:hover{text-decoration:underline}
 td small{display:block;color:var(--muted);font-size:13px}
 .empty{color:var(--muted);padding:12px 2px}
+.hd-r{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.addlink{display:inline-flex;align-items:center;height:40px;padding:0 14px;border-radius:10px;background:var(--accent);color:var(--accent-ink);font-weight:600;text-decoration:none;white-space:nowrap}
 .alerts{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
 .alerts a{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border:1px solid var(--line);border-radius:12px;color:inherit;text-decoration:none}
 .alerts a:hover{border-color:var(--muted)}
@@ -97,7 +99,7 @@ td small{display:block;color:var(--muted);font-size:13px}
         <button class="out" id="out" type="button">Çıkış yap</button>
       </div>
     </header>
-    <div class="note">Demo sürümü: veriler tarayıcıda saklanır, veritabanına bağlı değildir. Aynı verinin SQL karşılığı proje klasöründeki .sql dosyalarındadır.</div>
+    <div class="note">Veriler SQL Server'daki OGKS_DB veritabanından canlı okunur. Gördüğünüz bireyler, bakım ekibinde olduğunuz bireylerle sınırlıdır.</div>
 
     <div class="stats" id="stats"></div>
 
@@ -105,7 +107,10 @@ td small{display:block;color:var(--muted);font-size:13px}
       <section class="box">
         <div class="box-h">
           <h2>Bireyler</h2>
-          <input id="q" type="search" placeholder="İsim ara…" aria-label="Birey ara">
+          <div class="hd-r">
+            <input id="q" type="search" placeholder="İsim ara…" aria-label="Birey ara">
+            <a class="addlink" id="addInd" href="ogks-birey-kayit.html" hidden>+ Yeni birey</a>
+          </div>
         </div>
         <div class="tw">
           <table>
@@ -129,8 +134,7 @@ td small{display:block;color:var(--muted);font-size:13px}
 <script>
 (function(){
   var $=function(i){return document.getElementById(i)};
-  var user=OGKS.user();
-  OGKS.nav(user,'panel');
+  OGKS.start('panel',['ogks_appts','ogks_incidents','ogks_sma','ogks_side_effects','ogks_equipment','ogks_bep'],function(user){
   var has=function(r){return user.roles.indexOf(r)>-1};
   var can=function(k){return OGKS.canOpen(user,k)};
 
@@ -139,6 +143,7 @@ td small{display:block;color:var(--muted);font-size:13px}
   var mine=function(pid){return ids.indexOf(pid)>-1};
 
   $('hello').textContent='Hoş geldiniz, '+user.name;
+  if(has('Admin')) $('addInd').hidden=false;
   $('role').textContent=user.roles.map(function(r){return OGKS.ROLE_TR[r]||r}).join(' · ');
 
   /* ---- özet kartları ---- */
@@ -235,6 +240,7 @@ td small{display:block;color:var(--muted);font-size:13px}
   $('aEmpty').hidden=alerts.length>0;
 
   $('out').addEventListener('click',OGKS.logout);
+  });
 })();
 </script>
 </body>

@@ -176,18 +176,14 @@ td small{display:block;color:var(--muted);font-size:13px}
   var LOGIN_PAGE='ogks-giris.html';
   var KEY='ogks_appts';
 
-  /* ---- ÖRNEK VERİ (gerçekte Individuals ve Users tablolarından gelir) ---- */
+  /* ---- veriler sunucudan (Individuals, Users, Appointments tabloları) ---- */
   var PEOPLE=OGKS.PEOPLE;
-  var SPECIALISTS=[
-    {email:'uzman@test.com', name:'Uzm. Ali Yılmaz', title:'Özel eğitim'},
-    {email:'doktor@test.com',name:'Dr. Selin Aksoy', title:'Çocuk nörolojisi'}
-  ];
+  var SPECIALISTS=OGKS.SPECIALISTS;
   var ROLE_TR={Admin:'Yönetici',Veli:'Veli',Uzman:'Uzman',Doktor:'Doktor'};
   var STATUS={Planned:'Planlandı',Completed:'Tamamlandı',Cancelled:'İptal edildi',NoShow:'Gelmedi'};
 
 
-  var user=OGKS.user();
-  OGKS.nav(user,'randevu');
+  OGKS.start('randevu',['ogks_appts','specialists'],function(user){
   $('app').hidden=false;
   $('role').textContent=user.roles.map(function(r){return ROLE_TR[r]||r}).join(' · ');
 
@@ -212,7 +208,6 @@ td small{display:block;color:var(--muted);font-size:13px}
   function specName(e){var s=SPECIALISTS.filter(function(x){return x.email===e})[0];return s?s.name:'-'}
 
   var appts=OGKS.load(KEY);
-  function save(){ OGKS.save(KEY,appts); }
 
   /* ---- yetki ---- */
   function canSee(a){
@@ -257,10 +252,10 @@ td small{display:block;color:var(--muted);font-size:13px}
     var c2=clash(appts.filter(function(a){return a.person===pid}),date,s,e);
     if(c2){ err.textContent=personName(pid)+' için bu saatte zaten '+c2.start+'–'+c2.end+' randevusu var.'; return; }
 
-    var nextId=appts.reduce(function(m,a){return Math.max(m,a.id)},0)+1;
-    appts.push({id:nextId,person:pid,spec:spec,date:date,start:start,end:fromMin(e),status:'Planned',note:note});
-    save(); $('noteIn').value='';
-    setTab('up'); toast('Randevu oluşturuldu: '+niceDate(date)+' '+start);
+    // sunucu dbo.sp_RandevuOlustur'u çağırır; çakışma vb. hatalar veritabanından mesajla döner
+    OGKS.send('POST','/api/appointments',{person:pid,spec:spec,date:date,start:start,duration:dur,note:note},[KEY]).then(function(){
+      $('noteIn').value=''; setTab('up'); toast('Randevu oluşturuldu: '+niceDate(date)+' '+start);
+    },function(x){ err.textContent=x.message; });
   });
 
   /* ---- liste ---- */
@@ -280,7 +275,10 @@ td small{display:block;color:var(--muted);font-size:13px}
     b.addEventListener('click',function(){setTab(b.dataset.t)});
   });
 
-  function setStatus(a,st,msg){ a.status=st; save(); render(); toast(msg); }
+  function setStatus(a,st,msg){
+    OGKS.send('POST','/api/appointments/'+a.id+'/status',{status:st},[KEY]).then(function(){ render(); toast(msg); },
+      function(x){ toast(x.message); });
+  }
   function actBtn(txt,cls,fn){
     var b=document.createElement('button'); b.type='button'; b.textContent=txt;
     if(cls) b.className=cls; b.addEventListener('click',fn); return b;
@@ -326,12 +324,10 @@ td small{display:block;color:var(--muted);font-size:13px}
     clearTimeout(tTimer); tTimer=setTimeout(function(){t.hidden=true},2600);
   }
 
-  $('out').addEventListener('click',function(){
-    try{localStorage.removeItem('ogks_user')}catch(e){}
-    window.location.href=LOGIN_PAGE;
-  });
+  $('out').addEventListener('click',OGKS.logout);
 
   render();
+  });
 })();
 </script>
 </body>

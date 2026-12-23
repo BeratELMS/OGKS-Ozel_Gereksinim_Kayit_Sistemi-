@@ -200,8 +200,7 @@ textarea{min-height:96px;resize:vertical}
   var ROLE_TR={Admin:'Yönetici',Veli:'Veli',Uzman:'Uzman',Doktor:'Doktor'};
 
 
-  var user=OGKS.user();
-  OGKS.nav(user,'kriz');
+  OGKS.start('kriz',['ogks_incidents'],function(user){
   var has=function(r){return user.roles.indexOf(r)>-1};
   var canLog=has('Admin')||has('Veli')||has('Uzman');
 
@@ -216,7 +215,6 @@ textarea{min-height:96px;resize:vertical}
   function typeName(id){var t=TYPES.filter(function(x){return x.id===id})[0];return t?t.name:'-'}
 
   var incidents=OGKS.load(KEY);
-  function save(){ OGKS.save(KEY,incidents); }
 
   /* ---- yardımcılar ---- */
   function sevClass(s){return s>=7?'high':(s>=4?'mid':'low')}
@@ -268,14 +266,14 @@ textarea{min-height:96px;resize:vertical}
     var trigStr=trig.join(', ');
     if(trigStr.length>255){ err.textContent='Tetikleyiciler çok uzun, birkaçını kısaltın.'; return; }
 
-    var id=incidents.reduce(function(m,x){return Math.max(m,x.id)},0)+1;
-    incidents.push({id:id,person:+$('person').value,type:+$('type').value,sev:+$('sev').value,
-      trig:trigStr,by:user.name,at:at.toISOString(),desc:desc});
-    save();
-    $('desc').value=''; $('trigOther').value=''; $('sev').value=5; showSev(); resetWhen();
-    [].forEach.call($('chips').children,function(b){b.setAttribute('aria-pressed','false')});
-    $('fPerson').value='all'; setDays(30);
-    toast('Kriz kaydı eklendi.');
+    // sunucu dbo.sp_KrizKaydet'i çağırır (yetki ve kriz tipi-tanı uyumu veritabanında kontrol edilir)
+    OGKS.send('POST','/api/incidents',{person:+$('person').value,type:+$('type').value,sev:+$('sev').value,
+      trig:trigStr,at:whenVal,desc:desc},[KEY]).then(function(){
+      $('desc').value=''; $('trigOther').value=''; $('sev').value=5; showSev(); resetWhen();
+      [].forEach.call($('chips').children,function(b){b.setAttribute('aria-pressed','false')});
+      $('fPerson').value='all'; setDays(30);
+      toast('Kriz kaydı eklendi.');
+    },function(x){ err.textContent=x.message; });
   });
 
   /* ---- liste ve özet ---- */
@@ -323,12 +321,10 @@ textarea{min-height:96px;resize:vertical}
   var tTimer=null;
   function toast(msg){var t=$('toast');t.textContent=msg;t.hidden=false;clearTimeout(tTimer);tTimer=setTimeout(function(){t.hidden=true},2600);}
 
-  $('out').addEventListener('click',function(){
-    try{localStorage.removeItem('ogks_user')}catch(e){}
-    window.location.href=LOGIN_PAGE;
-  });
+  $('out').addEventListener('click',OGKS.logout);
 
   refreshTypes(); showSev(); resetWhen(); render();
+  });
 })();
 </script>
 </body>

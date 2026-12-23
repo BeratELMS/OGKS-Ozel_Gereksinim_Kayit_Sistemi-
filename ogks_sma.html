@@ -140,8 +140,7 @@
 <script>
 (function(){
   var $=function(i){return document.getElementById(i)}, el=OGKS.el;
-  var user=OGKS.user();
-  OGKS.nav(user,'sma');
+  OGKS.start('sma',['ogks_sma'],function(user){
   if(!OGKS.canOpen(user,'sma')){ $('noaccess').hidden=false; return; }
   $('app').hidden=false;
   $('role').textContent=user.roles.map(function(r){return OGKS.ROLE_TR[r]||r}).join(' · ');
@@ -163,7 +162,6 @@
   OGKS.fill($('fScale'),Object.keys(SCALES),function(k){return k},function(k){return k+' (0–'+SCALES[k].max+(SCALES[k].unit==='m'?' m':'')+')'});
 
   var db=OGKS.load('ogks_sma');
-  function save(){OGKS.save('ogks_sma',db)}
   var today=OGKS.day(0), scale='HFMSE';
 
   if(!isClinician) $('funcBox').hidden=true;
@@ -253,9 +251,9 @@
       if(t.status==='Planned'&&isClinician&&t.date<=today){
         var b=el('button','sm','Uygulandı olarak işaretle'); b.type='button';
         b.addEventListener('click',function(){
-          t.status='Done'; t.date=today; t.next=OGKS.day(120);
-          db.treat.push({id:OGKS.nextId(db.treat),person:t.person,name:t.name,route:t.route,date:t.next,next:null,status:'Planned'});
-          save(); render(); OGKS.toast('Doz kaydedildi, sonraki doz 4 ay sonraya planlandı.');
+          OGKS.send('POST','/api/sma/treat/'+t.id+'/done',{},['ogks_sma']).then(function(){
+            render(); OGKS.toast('Doz kaydedildi, sonraki doz 4 ay sonraya planlandı.');
+          },function(x){ OGKS.toast(x.message); });
         });
         right.appendChild(b);
       }
@@ -271,10 +269,10 @@
     var sv=Number(s), nv=n===''?null:Number(n);
     if(s===''||!Number.isInteger(sv)||sv<50||sv>100){ err.textContent='SpO2 50 ile 100 arasında tam sayı olmalı.'; return; }
     if(nv!=null&&(isNaN(nv)||nv<0||nv>24)){ err.textContent='NIV süresi 0 ile 24 saat arasında olmalı.'; return; }
-    db.resp.push({id:OGKS.nextId(db.resp),person:pid(),spo2:sv,niv:nv,cough:$('rCough').checked,note:$('rNote').value.trim(),by:user.name,at:new Date().toISOString()});
-    save();
-    $('rSpo2').value=''; $('rNiv').value=''; $('rNote').value=''; $('rCough').checked=false; $('rWarn').hidden=true;
-    render(); OGKS.toast(sv<LOW?'Kaydedildi. SpO2 alt sınırın altında, doktor panelde uyarı görecek.':'Solunum kaydı eklendi.');
+    OGKS.send('POST','/api/sma/resp',{person:pid(),spo2:sv,niv:nv,cough:$('rCough').checked,note:$('rNote').value.trim()},['ogks_sma']).then(function(){
+      $('rSpo2').value=''; $('rNiv').value=''; $('rNote').value=''; $('rCough').checked=false; $('rWarn').hidden=true;
+      render(); OGKS.toast(sv<LOW?'Kaydedildi. SpO2 alt sınırın altında, doktor panelde uyarı görecek.':'Solunum kaydı eklendi.');
+    },function(x){ err.textContent=x.message; });
   });
 
   $('ff').addEventListener('submit',function(ev){
@@ -283,11 +281,13 @@
     var k=$('fScale').value, v=$('fScore').value.trim(), d=$('fDate').value, num=Number(v);
     if(v===''||isNaN(num)||num<0||num>SCALES[k].max){ err.textContent=k+' puanı 0 ile '+SCALES[k].max+' arasında olmalı.'; return; }
     if(!d||d>today){ err.textContent='Bugün veya geçmiş bir tarih seçin.'; return; }
-    db.func.push({id:OGKS.nextId(db.func),person:pid(),scale:k,score:num,date:d,by:user.name,note:$('fNote').value.trim()});
-    save(); $('fScore').value=''; $('fNote').value=''; scale=k; render(); OGKS.toast('Değerlendirme kaydedildi.');
+    OGKS.send('POST','/api/sma/func',{person:pid(),scale:k,score:num,date:d,note:$('fNote').value.trim()},['ogks_sma']).then(function(){
+      $('fScore').value=''; $('fNote').value=''; scale=k; render(); OGKS.toast('Değerlendirme kaydedildi.');
+    },function(x){ err.textContent=x.message; });
   });
 
   render();
+  });
 })();
 </script>
 </body>

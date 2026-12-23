@@ -27,6 +27,7 @@
 .mini b{display:block;font-family:'Bricolage Grotesque',system-ui,sans-serif;font-size:22px;line-height:1.2}
 .mini span{color:var(--muted);font-size:12px}
 .wide{grid-column:1/-1}
+a.btn.edit{display:inline-flex;align-items:center;text-decoration:none}
 @media (max-width:1000px){ .cards{grid-template-columns:minmax(0,1fr)} }
 </style>
 </head>
@@ -46,6 +47,7 @@
         <ul class="chips idline" id="tags"></ul>
       </div>
       <div class="who">
+        <a class="btn edit" id="edit" hidden>Düzenle</a>
         <span class="badge" id="role"></span>
         <button class="btn" id="out" type="button">Çıkış yap</button>
       </div>
@@ -62,8 +64,7 @@
 <script>
 (function(){
   var $=function(i){return document.getElementById(i)}, el=OGKS.el;
-  var user=OGKS.user();
-  OGKS.nav(user,'panel');
+  OGKS.start('panel',['ogks_appts','ogks_incidents','ogks_sma','ogks_side_effects','ogks_equipment','ogks_bep','ogks_users','specialists'],function(user){
   var id=+(new URLSearchParams(window.location.search).get('id')||0);
   var p=OGKS.myPeople(user).filter(function(x){return x.id===id})[0];
   if(!p){ $('noaccess').hidden=false; return; }
@@ -71,6 +72,7 @@
   $('role').textContent=user.roles.map(function(r){return OGKS.ROLE_TR[r]||r}).join(' · ');
   $('out').addEventListener('click',OGKS.logout);
   document.title=p.name+' · OGKS';
+  if(user.roles.indexOf('Admin')>-1){ $('edit').hidden=false; $('edit').href='ogks-birey-kayit.html?id='+p.id; }
   var can=function(k){return OGKS.canOpen(user,k)};
   var today=OGKS.day(0);
   function short(d,y){return OGKS.dateText(d,y?{day:'numeric',month:'short',year:'numeric'}:{day:'numeric',month:'short'})}
@@ -116,7 +118,7 @@
     .sort(function(a,b){return (a.date+a.start)<(b.date+b.start)?-1:1}).slice(0,4);
   var c1=card('Yaklaşan randevular','ogks-randevu.html','randevu'), u1=el('ul','list'); c1.appendChild(u1);
   ap.forEach(function(a){
-    var sp=OGKS.USERS.filter(function(u){return u.email===a.spec})[0];
+    var sp=OGKS.SPECIALISTS.filter(function(u){return u.email===a.spec})[0];
     item(u1,(a.date===today?'Bugün':short(a.date))+' · '+a.start+'–'+a.end,(sp?sp.name:'')+(a.note?' · '+a.note:''));
   });
   if(!ap.length) empty(c1,'Planlı randevu yok.');
@@ -180,6 +182,7 @@
     item(u6,u.name,OGKS.ROLE_TR[u.role]+(u.inst?' · '+OGKS.INSTITUTIONS[u.inst]:''));
   });
   if(!u6.children.length) empty(c6,'Bakım ekibi tanımlı değil.');
+  });
 })();
 </script>
 </body>
